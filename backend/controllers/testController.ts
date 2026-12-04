@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { readDbAsync } from '../models/db';
-import { JWT_SECRET } from '../middlewares/authMiddleware';
+import { getJwtSecret } from '../middlewares/authMiddleware';
 import { getActiveOffer, withPricing, toActiveOfferSummary } from '../services/offerService';
 
 export const getTests = async (req: any, res: any) => {
@@ -13,8 +13,8 @@ export const getTests = async (req: any, res: any) => {
 
   if (token) {
     try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      if (decoded && decoded.role === 'admin') {
+      const decoded: any = jwt.verify(token, getJwtSecret());
+      if (decoded && db.users.some(u => u.id === decoded.id && u.role === 'admin')) {
         isAdmin = true;
       }
     } catch (e) {
@@ -50,8 +50,8 @@ export const getTestById = async (req: any, res: any) => {
 
   if (token) {
     try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      if (decoded && decoded.role === 'admin') {
+      const decoded: any = jwt.verify(token, getJwtSecret());
+      if (decoded && db.users.some(u => u.id === decoded.id && u.role === 'admin')) {
         isAdmin = true;
       }
     } catch (e) {}

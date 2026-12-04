@@ -153,6 +153,9 @@ export const MongoOfferPoster = mongoose.models.OfferPoster || mongoose.model('O
 
 let isConnected = false;
 let _localDbCache: LocalDatabase | null = null;
+// True once the data in memory is known to match MongoDB. Until then nothing is synced up,
+// because the sync deletes every remote record that is missing locally.
+let _cacheMatchesMongo = false;
 
 export async function connectMongoDB(): Promise<boolean> {
   const uri = process.env.MONGODB_URI;
@@ -193,6 +196,7 @@ export async function readDbAsync(): Promise<LocalDatabase> {
     const remoteDb = await fetchMongoDatabase();
     if (remoteDb) {
       _localDbCache = remoteDb;
+      _cacheMatchesMongo = true;
       fs.writeFileSync(DB_FILE, JSON.stringify(_localDbCache, null, 2));
       return _localDbCache;
     }
@@ -357,33 +361,8 @@ export function readDb(): LocalDatabase {
       offer: null
     };
     
-    // Create Default Admin and User
-    const adminId = 'u_admin_default';
-    const patientId = 'u_patient_default';
-    
-    const adminUser: User = {
-      id: adminId,
-      name: 'Yadav Lab Owner & Admin',
-      email: 'admin@yadavhealth.com',
-      role: 'admin',
-      phone: '+91 99999 88888',
-      address: 'Dwarka Sector 4, New Delhi',
-      createdAt: new Date().toISOString()
-    };
-
-    const patientUser: User = {
-      id: patientId,
-      name: 'Piya Yadav',
-      email: 'patient@yadavhealth.com',
-      role: 'patient',
-      phone: '+91 98111 22233',
-      address: 'Pocket 3, Sector 12, Dwarka',
-      createdAt: new Date().toISOString()
-    };
-
-    seedDb.users.push(adminUser, patientUser);
-    seedDb.passwords[adminId] = bcrypt.hashSync('AdminPassword123', 10);
-    seedDb.passwords[patientId] = bcrypt.hashSync('PatientPassword123', 10);
+    // No accounts are created with built-in passwords. Create the admin with:
+    //   npx tsx backend/scripts/set-password.ts <email> --create-admin
 
     // Seed Tests
     seedDb.tests = [
@@ -492,6 +471,11 @@ export function writeDb(data: LocalDatabase) {
   _localDbCache = data;
   fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
   
+  if (isMongoConnected() && !_cacheMatchesMongo) {
+    console.error('MongoDB: Change kept only on this server, because MongoDB data could not be loaded first. Syncing now could delete remote records.');
+    return;
+  }
+
   if (isMongoConnected()) {
     // Perform async background sync to prevent blocking client responses
     pendingMongoSync = pendingMongoSync.then(() => syncMongoDatabase(data)).catch(err => {
@@ -541,14 +525,19 @@ export async function initMongoDB() {
     console.log('MongoDB: Initializing database synchronization...');
     try {
       const remoteDb = await fetchMongoDatabase();
-      if (remoteDb && remoteDb.users && remoteDb.users.length > 0) {
+      if (!remoteDb) {
+        // A failed read is not an empty database. Seeding now would overwrite real data.
+        console.error('MongoDB: Could not read remote data at startup. Nothing was synced; data loads on the next request.');
+      } else if (remoteDb.users.length > 0 || remoteDb.bookings.length > 0 || remoteDb.tests.length > 0) {
         console.log('MongoDB: Found existing remote data, syncing down...');
         _localDbCache = remoteDb;
+        _cacheMatchesMongo = true;
         fs.writeFileSync(DB_FILE, JSON.stringify(_localDbCache, null, 2));
       } else {
         console.log('MongoDB: Remote database is empty, seeding from local data...');
         const currentLocal = readDb();
         await syncMongoDatabase(currentLocal);
+        _cacheMatchesMongo = true;
       }
     } catch (err) {
       console.error('MongoDB: Error during initial database sync:', err);

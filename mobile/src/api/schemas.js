@@ -1,0 +1,183 @@
+// The shape of each backend reply the app uses, matching frontend/src/types.ts. Checking replies means a
+// changed or broken response shows a clear error instead of crashing a screen. Fields the app does not
+// list are dropped, so unexpected data (an internal base price, reset-token fields) is never kept.
+// This file only uses Zod, so scripts/check-patient-api.mjs can check the real backend with it.
+import { z } from 'zod';
+
+// A list where one damaged record is skipped instead of hiding the whole list
+const listOf = itemSchema =>
+  z.array(z.unknown()).transform(items =>
+    items.flatMap(item => {
+      const result = itemSchema.safeParse(item);
+      return result.success ? [result.data] : [];
+    })
+  );
+
+const money = z.number().finite().nonnegative();
+
+export const userSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  email: z.string(),
+  role: z.enum(['patient', 'admin']),
+  phone: z.string().default(''),
+  address: z.string().default(''),
+  createdAt: z.string().optional(),
+});
+
+// Reply from /auth/login and /auth/register
+export const sessionSchema = z.object({
+  token: z.string().min(20),
+  user: userSchema,
+});
+
+// Reply from /auth/me
+export const currentUserSchema = z.object({ user: userSchema });
+
+// Reply from /auth/forgot-password
+export const messageSchema = z.object({ message: z.string() });
+
+export const labInfoSchema = z.object({
+  labName: z.string(),
+  address: z.string(),
+  phone: z.string(),
+  email: z.string(),
+  openingHours: z.string(),
+  googleMapLink: z.string(),
+  latitude: z.number(),
+  longitude: z.number(),
+});
+
+export const labInfoReplySchema = z.object({ labInfo: labInfoSchema });
+
+// Calculated by the server from the festival offer. The app shows these numbers and never works them out.
+export const pricingSchema = z.object({
+  originalPrice: money,
+  discountPercent: z.number().finite().min(0).max(100),
+  discountAmount: money,
+  finalPrice: money,
+});
+
+// basePrice is not listed, so it is dropped even if a server ever sent it
+export const testSchema = z
+  .object({
+    id: z.string().min(1),
+    testName: z.string().min(1),
+    category: z.string().default(''),
+    description: z.string().default(''),
+    preparationInstructions: z.string().default(''),
+    sampleType: z.string().default(''),
+    reportTime: z.string().default(''),
+    sellingPrice: money,
+    pricing: pricingSchema.optional(),
+  })
+  // A server without festival pricing sends only sellingPrice; that is then the price to pay,
+  // the same rule as the website (PriceTag.tsx)
+  .transform(({ pricing, ...test }) => ({
+    ...test,
+    pricing: pricing ?? { originalPrice: test.sellingPrice, discountPercent: 0, discountAmount: 0, finalPrice: test.sellingPrice },
+  }));
+
+export const activeOfferSchema = z.object({
+  name: z.string(),
+  generalDiscountPercent: z.number(),
+  endsAt: z.string(),
+  posterUrl: z.string().nullable().default(null),
+});
+
+// Reply from /tests
+export const catalogReplySchema = z.object({
+  tests: listOf(testSchema),
+  activeOffer: activeOfferSchema.nullable().catch(null).default(null),
+});
+
+// Reply from /slots/availability
+export const slotSchema = z.object({
+  timeSlot: z.string().min(1),
+  bookedCount: z.number().int().nonnegative(),
+  maxSlots: z.number().int().nonnegative(),
+  remainingSlots: z.number().int().nonnegative(),
+  isFrozen: z.boolean().default(false),
+});
+
+export const slotsReplySchema = z.object({ slots: z.array(slotSchema) });
+
+export const BOOKING_STATUSES = ['pending', 'confirmed', 'sample_collected', 'report_uploaded', 'completed', 'cancelled'];
+
+const bookingTestSchema = z.object({
+  id: z.string(),
+  testName: z.string(),
+  sellingPrice: money, // the price charged, after any discount
+  originalPrice: money.optional(),
+  discountPercent: z.number().optional(),
+});
+
+export const visitLocationSchema = z.object({
+  latitude: z.number(),
+  longitude: z.number(),
+  accuracy: z.number(),
+  pinConfirmed: z.boolean().optional(),
+});
+
+export const bookingSchema = z.object({
+  id: z.string().min(1),
+  patientId: z.string(),
+  tests: z.array(bookingTestSchema),
+  totalAmount: money,
+  offerName: z.string().optional(),
+  appointmentDate: z.string(),
+  appointmentTime: z.string(),
+  status: z.enum(BOOKING_STATUSES),
+  // Bookings made before visit types existed were all home visits (the backend's default)
+  visitType: z.enum(['home_visit', 'lab_visit']).default('home_visit'),
+  contactPhone: z.string().optional(),
+  visitAddress: z.string().optional(),
+  visitArea: z.string().optional(),
+  visitPincode: z.string().optional(),
+  visitLandmark: z.string().optional(),
+  visitLocation: visitLocationSchema.optional(),
+  createdAt: z.string(),
+});
+
+// Reply from POST /bookings
+export const bookingReplySchema = z.object({ booking: bookingSchema });
+
+// Reply from /bookings/my-bookings
+export const myBookingsReplySchema = z.object({ bookings: listOf(bookingSchema) });
+
+export const reportSchema = z.object({
+  id: z.string().min(1),
+  bookingId: z.string(),
+  patientId: z.string(),
+  reportFileUrl: z.string(),
+  reportFileName: z.string().default(''),
+  uploadedAt: z.string(),
+});
+
+// Reply from /reports/my-reports
+export const myReportsReplySchema = z.object({ reports: listOf(reportSchema) });
+
+// Admin replies are deliberately separate: patient parsers continue to strip internal prices.
+export const adminTestSchema = z.object({
+  id: z.string(), testName: z.string(), category: z.string(), description: z.string(),
+  preparationInstructions: z.string(), sampleType: z.string(), reportTime: z.string(),
+  basePrice: money, sellingPrice: money, isActive: z.boolean(), pricing: pricingSchema.optional(),
+});
+export const adminBookingSchema = bookingSchema.extend({
+  patientName: z.string(), patientEmail: z.string(),
+  tests: z.array(bookingTestSchema.extend({ basePrice: money.optional() })),
+});
+export const adminLabSchema = labInfoSchema.extend({
+  frozenSlots: z.array(z.string()).default([]),
+  slotCapacities: z.record(z.string(), z.number()).default({}),
+});
+export const adminOfferSchema = z.object({
+  name: z.string(), generalDiscountPercent: z.number(), testDiscounts: z.record(z.string(), z.number()),
+  startsAt: z.string(), endsAt: z.string(), posterUpdatedAt: z.string().nullable(),
+});
+const analyticsPeriod = z.object({ period: z.string(), revenue: money, cost: money, profit: money, missingCosts: z.number() });
+export const adminAnalyticsSchema = z.object({
+  bookings: z.number(), patients: z.number(), pending: z.number(), completed: z.number(), year: z.string(),
+  monthly: z.array(analyticsPeriod), yearly: z.array(analyticsPeriod),
+  ledger: z.array(analyticsPeriod.omit({ period: true }).extend({ id: z.string(), patientName: z.string(), date: z.string() })),
+});

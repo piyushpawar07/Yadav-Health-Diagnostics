@@ -1,0 +1,26 @@
+# Upload only the mobile application, not the website/backend or test database.
+# This file is relative to mobile/. EAS monorepo upload behavior must be inspected before a build.
+node_modules/
+.git/
+.expo/
+dist/
+coverage/
+android/
+ios/
+.env
+.env.*
+!.env.example
+.test-backend/
+.release-tools/
+audit/
+release/
+scripts/
+credentials.json
+**/*service-account*.json
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pem
+**/*.key
+**/db.json
+**/credentials.json

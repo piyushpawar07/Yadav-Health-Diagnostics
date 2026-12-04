@@ -1,0 +1,61 @@
+{
+  "auditedOn": "2026-11-14",
+  "scope": "Real Express API, disposable JSON persistence, no production access",
+  "evidence": [
+    {
+      "name": "S1–S2 Website-compatible create → mobile catalogue API",
+      "result": "PASS",
+      "details": "Real POST then fresh patient GET parsed by the mobile Zod schema. No website/mobile UI was driven."
+    },
+    {
+      "name": "S3–S4 Mobile-compatible edit → website catalogue API",
+      "result": "PASS",
+      "details": "Fresh public GET returns 500. Mounted-screen cache refresh is not tested by this HTTP probe."
+    },
+    {
+      "name": "S5–S6 Mobile-compatible booking → website admin API",
+      "result": "PASS",
+      "details": "Booking persisted and returned to a separate authenticated admin request."
+    },
+    {
+      "name": "S7–S8 Website-compatible status edit → mobile bookings API",
+      "result": "PASS",
+      "details": "Fresh mobile-parsed GET observes confirmed. Polling timing itself not measured."
+    },
+    {
+      "name": "S9–S10 Report publishing → correct mobile patient API",
+      "result": "PASS",
+      "details": "Server ignored a forged patientId, used the booking owner, and excluded the other patient. Native PDF rendering not tested."
+    },
+    {
+      "name": "SEC-01 Registration validation",
+      "result": "FAIL",
+      "details": "HTTP 201 accepted invalid email, invalid phone and a one-character password. Supplied admin role was correctly ignored."
+    },
+    {
+      "name": "SEC-02 JWT revocation after password reset",
+      "result": "FAIL",
+      "details": "An access token issued before successful password reset still receives HTTP 200 from /api/auth/me."
+    },
+    {
+      "name": "BUG-03 Report publishing changes cancelled booking",
+      "result": "FAIL",
+      "details": "A cancelled booking accepted another upload and changed to report_uploaded. Website selector excludes cancelled/completed bookings; mobile and backend do not enforce that guard."
+    },
+    {
+      "name": "SEC-04 PDF integrity",
+      "result": "FAIL",
+      "details": "A non-document containing only a PDF-looking prefix was accepted. Existing checks validate MIME/size/magic bytes, not PDF structure. This is not evidence of a viewer exploit."
+    },
+    {
+      "name": "VAL-05 Lab phone validation",
+      "result": "FAIL",
+      "details": "HTTP 200 accepted a non-phone string as the lab contact phone."
+    },
+    {
+      "name": "PAR-06 Analytics parity",
+      "result": "FAIL",
+      "details": "Same pending booking: website KPI formula returns revenue 500; mobile annual aggregate returns 0 because it counts completed bookings only. Website formula was reproduced from source; website UI was not executed."
+    }
+  ]
+}
