@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import {
   createAdminTest,
+  getAdminTests,
+  getAdminAnalytics,
+  deleteAdminReport,
   updateAdminTest,
   deleteAdminTest,
   getAdminBookings,
@@ -25,8 +28,10 @@ const router = Router();
 // Apply admin privilege check to all subrouters
 router.use(authenticateToken);
 router.use(requireAdmin);
+router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
 // Blood Tests Management
+router.get('/tests', getAdminTests);
 router.post('/tests', createAdminTest);
 router.put('/tests/:id', updateAdminTest);
 router.delete('/tests/:id', deleteAdminTest);
@@ -38,6 +43,8 @@ router.put('/bookings/:id/status', updateAdminBookingStatus);
 // Medical Reports Delivery
 router.post('/reports/upload', uploadAdminReport);
 router.get('/reports', getAdminReports);
+router.delete('/reports/:id', deleteAdminReport);
+router.get('/analytics', getAdminAnalytics);
 
 // Patient Profiles Overview
 router.get('/patients', getAdminPatients);

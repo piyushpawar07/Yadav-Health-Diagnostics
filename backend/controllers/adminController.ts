@@ -1,9 +1,16 @@
-import { MAX_SLOT_CAPACITY } from '../../frontend/src/lib/slots';
+import { testInput, labInput } from '../utils/adminValidation';
+import { getActiveOffer, withPricing } from '../services/offerService';
 import { readDbAsync, writeDb } from '../models/db';
-import { BloodTest, PatientReport, User } from '../../frontend/src/types';
+import { BloodTest, BookingStatus, PatientReport } from '../../frontend/src/types';
+import { toPublicUser } from '../utils/publicUser';
+import { checkReportFile, cleanReportFileName } from '../utils/reportFile';
+
+const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'sample_collected', 'report_uploaded', 'completed', 'cancelled'];
 
 export const createAdminTest = async (req: any, res: any) => {
-  const { testName, category, description, preparationInstructions, basePrice, sellingPrice, sampleType, reportTime } = req.body;
+  let input: any;
+  try { input = testInput(req.body); } catch (error: any) { return res.status(400).json({ error: error.message }); }
+  const { testName, category, description, preparationInstructions, basePrice, sellingPrice, sampleType, reportTime } = input;
   
   if (!testName || !category || !description || basePrice === undefined || sellingPrice === undefined || !sampleType || !reportTime) {
     return res.status(400).json({ error: 'Missing required blood test specification details.' });
@@ -20,7 +27,7 @@ export const createAdminTest = async (req: any, res: any) => {
     sellingPrice: Number(sellingPrice),
     sampleType,
     reportTime,
-    isActive: true,
+    isActive: input.isActive ?? true,
     createdAt: new Date().toISOString()
   };
 
@@ -39,7 +46,8 @@ export const updateAdminTest = async (req: any, res: any) => {
 
   const current = db.tests[index];
   // Prices shown to patients are calculated by the offer service and must never be stored
-  const { pricing, id, ...changes } = req.body;
+  let changes: any;
+  try { changes = testInput(req.body, true); } catch (error: any) { return res.status(400).json({ error: error.message }); }
   const updatedValue: BloodTest = {
     ...current,
     ...changes,
@@ -71,8 +79,8 @@ export const getAdminBookings = async (req: any, res: any) => {
 
 export const updateAdminBookingStatus = async (req: any, res: any) => {
   const { status } = req.body;
-  if (!status) {
-    return res.status(400).json({ error: 'Status is required' });
+  if (!BOOKING_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `Status must be one of: ${BOOKING_STATUSES.join(', ')}.` });
   }
 
   const db = await readDbAsync();
@@ -94,6 +102,11 @@ export const uploadAdminReport = async (req: any, res: any) => {
     return res.status(400).json({ error: 'Booking ID and laboratory report file link are required.' });
   }
 
+  const fileError = checkReportFile(reportFileUrl);
+  if (fileError) {
+    return res.status(400).json({ error: fileError });
+  }
+
   const db = await readDbAsync();
   const booking = db.bookings.find(b => b.id === bookingId);
   
@@ -109,7 +122,7 @@ export const uploadAdminReport = async (req: any, res: any) => {
     patientName: booking.patientName,
     uploadedBy: req.user.id,
     reportFileUrl, // Stores either data64 url or custom clinical metadata
-    reportFileName: reportFileName || `${booking.patientName}_Report_${booking.appointmentDate}.pdf`,
+    reportFileName: cleanReportFileName(reportFileName, `${booking.patientName}_Report_${booking.appointmentDate}.pdf`),
     uploadedAt: new Date().toISOString()
   };
 
@@ -124,32 +137,60 @@ export const uploadAdminReport = async (req: any, res: any) => {
 
 export const getAdminReports = async (req: any, res: any) => {
   const db = await readDbAsync();
-  res.json({ reports: db.reports });
+  res.json({ reports: req.query.bookingId ? db.reports.filter(r => r.bookingId === req.query.bookingId) : db.reports });
 };
 
 export const getAdminPatients = async (req: any, res: any) => {
   const db = await readDbAsync();
-  const patientsOnly = db.users.filter(u => u.role === 'patient');
+  const patientsOnly = db.users.filter(u => u.role === 'patient').map(toPublicUser);
   res.json({ patients: patientsOnly });
 };
 
 export const updateAdminLabInfo = async (req: any, res: any) => {
-  const capacities = req.body.slotCapacities;
-  if (capacities !== undefined) {
-    const isValid = capacities && typeof capacities === 'object' && Object.values(capacities).every(
-      (c: any) => Number.isInteger(c) && c >= 1 && c <= MAX_SLOT_CAPACITY
-    );
-    if (!isValid) {
-      return res.status(400).json({ error: `Slots must be a whole number from 1 to ${MAX_SLOT_CAPACITY}.` });
-    }
-  }
+  let changes: any;
+  try { changes = labInput(req.body); } catch (error: any) { return res.status(400).json({ error: error.message }); }
 
   const db = await readDbAsync();
   db.labInfo = {
     ...db.labInfo,
-    ...req.body,
+    ...changes,
     updatedAt: new Date().toISOString()
   };
   writeDb(db);
   res.json({ labInfo: db.labInfo });
+};
+
+export const getAdminTests = async (req: any, res: any) => {
+  const db = await readDbAsync();
+  res.json({ tests: db.tests.map(t => withPricing(t, getActiveOffer(db))) });
+};
+
+export const getAdminAnalytics = async (req: any, res: any) => {
+  const db = await readDbAsync();
+  const year = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' });
+  const monthly = Array.from({ length: 12 }, (_, i) => ({ period: `${year}-${String(i + 1).padStart(2, '0')}`, revenue: 0, cost: 0, profit: 0, missingCosts: 0 }));
+  const yearly: Record<string, any> = {};
+  const ledger = db.bookings.filter(b => b.status === 'completed').map(b => {
+    const missingCosts = b.tests.filter(t => t.basePrice === undefined).length;
+    const cost = b.tests.reduce((sum, t) => sum + (t.basePrice ?? 0), 0);
+    // Unknown historical costs are disclosed, never invented. Known costs use the website's profit rule.
+    const row = { id: b.id, patientName: b.patientName, date: b.appointmentDate, revenue: b.totalAmount, cost, profit: Math.max(0, b.totalAmount - cost), missingCosts };
+    const y = b.appointmentDate.slice(0, 4);
+    yearly[y] ??= { period: y, revenue: 0, cost: 0, profit: 0, missingCosts: 0 };
+    const month = monthly.find(m => m.period === b.appointmentDate.slice(0, 7));
+    for (const target of [yearly[y], month].filter(Boolean)) for (const key of ['revenue', 'cost', 'profit', 'missingCosts']) target[key] += (row as any)[key];
+    return row;
+  });
+  res.json({ bookings: db.bookings.length, patients: db.users.filter(u => u.role === 'patient').length, pending: db.bookings.filter(b => b.status === 'pending').length, completed: ledger.length, year, monthly, yearly: Object.values(yearly).sort((a, b) => a.period.localeCompare(b.period)), ledger });
+};
+
+export const deleteAdminReport = async (req: any, res: any) => {
+  const db = await readDbAsync();
+  const report = db.reports.find(r => r.id === req.params.id);
+  if (!report) return res.status(404).json({ error: 'Report not found.' });
+  db.reports = db.reports.filter(r => r.id !== report.id);
+  const booking = db.bookings.find(b => b.id === report.bookingId);
+  if (booking?.status === 'report_uploaded' && !db.reports.some(r => r.bookingId === report.bookingId)) booking.status = 'sample_collected';
+  writeDb(db);
+  res.json({ success: true });
 };
