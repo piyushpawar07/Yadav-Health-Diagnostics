@@ -1,6 +1,7 @@
 // The phone's current position for a home visit, asked for only when the patient taps the button,
 // the same moment the website asks. The position is sent once with the booking and never tracked.
 import * as Location from 'expo-location';
+import { translatedMap } from '../i18n';
 
 export class LocationError extends Error {
   /** @param {'services-off'|'denied'|'blocked'|'timeout'|'unavailable'} kind */
@@ -12,13 +13,13 @@ export class LocationError extends Error {
 }
 
 // Adapted from the website's messages (frontend/src/components/HomeVisit.tsx)
-export const LOCATION_MESSAGES = {
-  'services-off': 'Location is turned off on this phone. Please turn on Location and try again.',
-  denied: 'Location permission was not allowed. Please allow it so our technician can find you.',
-  blocked: 'Location permission is blocked for this app. Open Settings, allow Location, then try again.',
-  timeout: 'Finding your location took too long. Please move near a window and try again.',
-  unavailable: 'We could not find your location. Please turn on Location on your phone and try again.',
-};
+export const LOCATION_MESSAGES = translatedMap({
+  'services-off': 'location.servicesOff',
+  denied: 'location.denied',
+  blocked: 'location.blocked',
+  timeout: 'location.timeout',
+  unavailable: 'location.unavailable',
+});
 
 const TIMEOUT_MS = 20 * 1000;
 

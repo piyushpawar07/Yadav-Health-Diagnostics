@@ -22,8 +22,10 @@ import { useReportActions } from '../../reports/useReportActions';
 import { fontFamily, spacing } from '../../theme';
 import { formatDate, formatDateTime, formatRupees } from '../../utils/format';
 import { callPhone, openExternal } from '../../utils/openExternal';
+import { useTranslation } from '../../i18n';
 
 function ReportSection({ booking, focused }) {
+  const { t } = useTranslation();
   const reports = useMyReports({ subscribed: focused, enabled: hasReportStage(booking.status) });
   const actions = useReportActions();
   if (!hasReportStage(booking.status)) return null;
@@ -32,24 +34,24 @@ function ReportSection({ booking, focused }) {
   const busyAction = report ? actions.busyActionFor(report.id) : null;
   return (
     <Card>
-      <AppText variant="subheading">Lab report</AppText>
+      <AppText variant="subheading">{t('common.labReport')}</AppText>
       {reports.isPending ? (
-        <LoadingState message="Checking for your report…" fill={false} />
+        <LoadingState message={t('bookings.checkingReport')} fill={false} />
       ) : report ? (
         <>
           <AppText variant="small" color="textSecondary">
-            {report.reportFileName || 'Lab report'} · uploaded {formatDateTime(report.uploadedAt)}
+            {report.reportFileName || t('common.labReport')} {t('bookings.uploaded')} {formatDateTime(report.uploadedAt)}
           </AppText>
-          <Button title="Open report" icon={ExternalLink} loading={busyAction === 'open'} disabled={Boolean(busyAction)} onPress={() => actions.open(report)} />
+          <Button title={t('common.openReport')} icon={ExternalLink} loading={busyAction === 'open'} disabled={Boolean(busyAction)} onPress={() => actions.open(report)} />
           <View style={styles.row}>
-            <Button title="Save" icon={Download} variant="secondary" compact loading={busyAction === 'save'} disabled={Boolean(busyAction)} onPress={() => actions.save(report)} style={styles.flex} />
-            <Button title="Share" icon={Share2} variant="secondary" compact loading={busyAction === 'share'} disabled={Boolean(busyAction)} onPress={() => actions.share(report)} style={styles.flex} />
+            <Button title={t('common.save')} icon={Download} variant="secondary" compact loading={busyAction === 'save'} disabled={Boolean(busyAction)} onPress={() => actions.save(report)} style={styles.flex} />
+            <Button title={t('common.share')} icon={Share2} variant="secondary" compact loading={busyAction === 'share'} disabled={Boolean(busyAction)} onPress={() => actions.share(report)} style={styles.flex} />
           </View>
         </>
       ) : (
         // The website's message for this case
         <AppText variant="body" color="textSecondary">
-          Report is being processed. It will display shortly.
+          {t('bookings.processing')}
         </AppText>
       )}
     </Card>
@@ -59,6 +61,7 @@ function ReportSection({ booking, focused }) {
 // One booking in full: status from the lab, tests and amounts as the server charged them, where the
 // sample is collected, and the report once it is uploaded.
 export function BookingDetailsScreen({ route, navigation }) {
+  const { t } = useTranslation();
   const { bookingId } = route.params;
   const isFocused = useIsFocused();
   const bookings = useMyBookings({ subscribed: isFocused });
@@ -67,11 +70,11 @@ export function BookingDetailsScreen({ route, navigation }) {
   const refresh = useCallback(() => refetch(), [refetch]);
   const { refreshing, onRefresh } = usePullToRefresh(refresh);
 
-  if (bookings.isPending) return <Screen><LoadingState message="Loading booking…" /></Screen>;
+  if (bookings.isPending) return <Screen><LoadingState message={t('bookings.loadingBooking')} /></Screen>;
   if (bookings.isError && !bookings.data) {
     return (
       <Screen>
-        <ErrorState title="Booking unavailable" error={bookings.error} onRetry={refetch} />
+        <ErrorState title={t('bookings.bookingUnavailable')} error={bookings.error} onRetry={refetch} />
       </Screen>
     );
   }
@@ -79,7 +82,7 @@ export function BookingDetailsScreen({ route, navigation }) {
   if (!booking) {
     return (
       <Screen>
-        <ErrorState title="Booking not found" message="This booking is not in your account." onRetry={() => navigation.goBack()} retryLabel="Go back" />
+        <ErrorState title={t('bookings.notFound')} message={t('bookings.notInAccount')} onRetry={() => navigation.goBack()} retryLabel={t('common.goBack')} />
       </Screen>
     );
   }
@@ -97,18 +100,18 @@ export function BookingDetailsScreen({ route, navigation }) {
           {status.description}
         </AppText>
         <AppText variant="mono" color="textMuted" selectable>
-          Booking ID: {booking.id}
+          {t('common.bookingId')} {booking.id}
         </AppText>
       </Card>
 
       <Card style={styles.rows}>
-        <InfoRow icon={CalendarDays} label="Date" value={formatDate(booking.appointmentDate)} />
-        <InfoRow icon={Clock} label="Time" value={booking.appointmentTime} />
-        <InfoRow icon={isHome ? House : Building2} label="Visit" value={VISIT_TYPE_LABELS[booking.visitType]} />
+        <InfoRow icon={CalendarDays} label={t('common.date')} value={formatDate(booking.appointmentDate)} />
+        <InfoRow icon={Clock} label={t('common.time')} value={booking.appointmentTime} />
+        <InfoRow icon={isHome ? House : Building2} label={t('common.visit')} value={VISIT_TYPE_LABELS[booking.visitType]} />
       </Card>
 
       <Card>
-        <AppText variant="subheading">Tests</AppText>
+        <AppText variant="subheading">{t('common.tests')}</AppText>
         {booking.tests.map(test => (
           <View key={test.id} style={styles.testRow}>
             <AppText variant="body" color="textStrong" style={styles.flex}>
@@ -129,7 +132,7 @@ export function BookingDetailsScreen({ route, navigation }) {
         {savings > 0 ? (
           <View style={styles.testRow}>
             <AppText variant="body" color="warningText" style={styles.flex}>
-              {booking.offerName ?? 'Offer'} savings
+              {booking.offerName ?? 'Offer'} {t('confirmed.savings')}
             </AppText>
             <AppText style={styles.money} color="warningText">
               -{formatRupees(savings)}
@@ -138,7 +141,7 @@ export function BookingDetailsScreen({ route, navigation }) {
         ) : null}
         <View style={styles.testRow}>
           <AppText variant="bodyStrong" style={styles.flex}>
-            Invoice amount
+            {t('bookings.invoice')}
           </AppText>
           <AppText style={[styles.money, styles.total]} color="accent">
             {formatRupees(booking.totalAmount)}
@@ -148,19 +151,19 @@ export function BookingDetailsScreen({ route, navigation }) {
 
       {isHome ? (
         <Card style={styles.rows}>
-          <AppText variant="subheading">Home collection</AppText>
+          <AppText variant="subheading">{t('bookings.homeCollection')}</AppText>
           {booking.visitAddress ? (
             <InfoRow
               icon={MapPin}
-              label="Address"
+              label={t('common.address')}
               value={`${booking.visitAddress}${booking.visitArea ? `, ${booking.visitArea}` : ''}${booking.visitPincode ? ` - ${booking.visitPincode}` : ''}`}
             />
           ) : null}
-          {booking.visitLandmark ? <InfoRow icon={MapPin} label="Landmark" value={booking.visitLandmark} /> : null}
-          {booking.contactPhone ? <InfoRow icon={Phone} label="Contact number" value={booking.contactPhone} /> : null}
+          {booking.visitLandmark ? <InfoRow icon={MapPin} label={t('bookings.landmark')} value={booking.visitLandmark} /> : null}
+          {booking.contactPhone ? <InfoRow icon={Phone} label={t('bookings.contactNumber')} value={booking.contactPhone} /> : null}
           {booking.visitLocation ? (
             <Button
-              title="See my pin in Google Maps"
+              title={t('bookings.seePin')}
               icon={MapPin}
               variant="secondary"
               compact
@@ -170,15 +173,15 @@ export function BookingDetailsScreen({ route, navigation }) {
         </Card>
       ) : lab ? (
         <Card style={styles.rows}>
-          <AppText variant="subheading">Visit the lab</AppText>
+          <AppText variant="subheading">{t('common.visitTheLab')}</AppText>
           <InfoRow icon={Building2} label={lab.labName} value={lab.address} />
-          <Button title="Directions" icon={Navigation} variant="secondary" compact onPress={() => openExternal(labDirectionsUrl(lab))} />
+          <Button title={t('common.directions')} icon={Navigation} variant="secondary" compact onPress={() => openExternal(labDirectionsUrl(lab))} />
         </Card>
       ) : null}
 
       <ReportSection booking={booking} focused={isFocused} />
 
-      {lab ? <Button title="Call the lab" icon={Phone} variant="secondary" onPress={() => callPhone(lab.phone)} /> : null}
+      {lab ? <Button title={t('common.callLab')} icon={Phone} variant="secondary" onPress={() => callPhone(lab.phone)} /> : null}
       <View style={styles.spacer} />
     </Screen>
   );

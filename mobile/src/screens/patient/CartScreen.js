@@ -13,10 +13,12 @@ import { Card } from '../../components/ui/Card';
 import { InlineAlert } from '../../components/ui/InlineAlert';
 import { Screen } from '../../components/ui/Screen';
 import { colors, MIN_TOUCH_SIZE, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 function RemoveButton({ name, onPress }) {
+  const { t } = useTranslation();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Remove ${name} from cart`} hitSlop={6} style={styles.remove}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('cart.removeItem', { name })} hitSlop={6} style={styles.remove}>
       <Trash2 color={colors.dangerText} size={20} />
     </Pressable>
   );
@@ -25,6 +27,7 @@ function RemoveButton({ name, onPress }) {
 // The website's "Selected Diagnostics Cart": the chosen tests with the latest server prices, offer
 // savings and the total. Booking needs an account, so visitors are asked to sign in here.
 export function CartScreen({ navigation }) {
+  const { t } = useTranslation();
   const { isSignedIn } = useAuth();
   const { cart, catalog, items, unavailableIds, totals, activeOffer } = useCartDetails();
 
@@ -34,21 +37,21 @@ export function CartScreen({ navigation }) {
         <View style={styles.empty}>
           <ShoppingCart color={colors.textMuted} size={40} />
           <AppText variant="title" align="center">
-            Your cart is empty
+            {t('booking.cartEmptyTitle')}
           </AppText>
           <AppText variant="body" color="textSecondary" align="center">
-            Go to the test catalogue to book blood tests.
+            {t('cart.emptyText')}
           </AppText>
-          <Button title="Browse blood tests" icon={FlaskConical} onPress={() => navigation.navigate('MainTabs', { screen: 'Tests' })} />
+          <Button title={t('cart.browseBlood')} icon={FlaskConical} onPress={() => navigation.navigate('MainTabs', { screen: t('common.tests') })} />
         </View>
       </Screen>
     );
   }
-  if (catalog.isPending) return <Screen><LoadingState message="Loading prices…" /></Screen>;
+  if (catalog.isPending) return <Screen><LoadingState message={t('common.loadingPrices')} /></Screen>;
   if (catalog.isError && !catalog.data) {
     return (
       <Screen>
-        <ErrorState title="Prices unavailable" error={catalog.error} onRetry={catalog.refetch} />
+        <ErrorState title={t('cart.pricesUnavailable')} error={catalog.error} onRetry={catalog.refetch} />
       </Screen>
     );
   }
@@ -72,11 +75,11 @@ export function CartScreen({ navigation }) {
                 <View style={styles.unavailable}>
                   <TriangleAlert color={colors.warningText} size={16} />
                   <AppText variant="bodyStrong" color="warningText">
-                    No longer offered
+                    {t('cart.noLongerOffered')}
                   </AppText>
                 </View>
                 <AppText variant="small" color="textSecondary">
-                  The lab has removed this test. Please remove it to continue.
+                  {t('cart.removedByLab')}
                 </AppText>
               </View>
               <RemoveButton name="this test" onPress={() => cart.remove(id)} />
@@ -88,26 +91,26 @@ export function CartScreen({ navigation }) {
       <Card>
         <OrderSummary totals={totals} offerName={activeOffer?.name} />
         <AppText variant="small" color="textMuted">
-          The lab confirms the final amount when you book. If a price or offer changes before then, you will see it.
+          {t('cart.finalAmount')}
         </AppText>
       </Card>
 
       {unavailableIds.length > 0 ? (
-        <InlineAlert tone="warning" message="Some tests in your cart are no longer offered. Please remove them first." />
+        <InlineAlert tone="warning" message={t('booking.unavailableTests')} />
       ) : null}
 
       {isSignedIn ? (
         <Button
-          title="Choose date & time"
+          title={t('cart.chooseSlot')}
           icon={CalendarDays}
           disabled={unavailableIds.length > 0 || totals.count === 0}
           onPress={() => navigation.navigate('BookAppointment')}
         />
       ) : (
         <View style={styles.signIn}>
-          <InlineAlert tone="info" message="Please sign in or create an account to book your appointment. Your cart will be kept." />
-          <Button title="Sign in to book" icon={LogIn} onPress={() => navigation.navigate('Login')} />
-          <Button title="Create an account" icon={UserPlus} variant="secondary" onPress={() => navigation.navigate('Register')} />
+          <InlineAlert tone="info" message={t('cart.signInToBook')} />
+          <Button title={t('cart.signInButton')} icon={LogIn} onPress={() => navigation.navigate('Login')} />
+          <Button title={t('common.createAnAccount')} icon={UserPlus} variant="secondary" onPress={() => navigation.navigate('Register')} />
         </View>
       )}
     </Screen>

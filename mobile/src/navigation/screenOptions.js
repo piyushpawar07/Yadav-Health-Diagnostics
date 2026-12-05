@@ -1,5 +1,5 @@
 // Shared look for headers and the tab bar, taken from the website's header (slate-950 with a slate-900 line)
-import { colors, fontFamily } from '../theme';
+import { colors, fontFamily, marathiStyle } from '../theme';
 
 export const stackScreenOptions = {
   headerStyle: { backgroundColor: colors.background },
@@ -20,6 +20,14 @@ export const tabScreenOptions = {
   tabBarLabelStyle: { fontFamily: fontFamily.semibold, fontSize: 11 },
   sceneStyle: { backgroundColor: colors.background },
 };
+
+// Header titles and tab labels in the Devanagari font when the app is in Marathi
+export function languageScreenOptions(language, { tabs = false } = {}) {
+  if (language !== 'mr') return {};
+  const header = { headerTitleStyle: { ...stackScreenOptions.headerTitleStyle, ...marathiStyle(stackScreenOptions.headerTitleStyle) } };
+  if (!tabs) return header;
+  return { ...header, tabBarLabelStyle: { ...tabScreenOptions.tabBarLabelStyle, ...marathiStyle(tabScreenOptions.tabBarLabelStyle) } };
+}
 
 // Set on each tab navigator: Android back from any tab returns to the first tab, then leaves the app
 export const TAB_BACK_BEHAVIOR = 'firstRoute';

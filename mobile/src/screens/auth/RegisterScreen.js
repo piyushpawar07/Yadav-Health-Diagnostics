@@ -1,16 +1,19 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthProvider';
+import { GoogleSignInPanel } from '../../components/auth/GoogleSignInPanel';
 import { Button } from '../../components/ui/Button';
 import { InlineAlert } from '../../components/ui/InlineAlert';
 import { Screen } from '../../components/ui/Screen';
 import { TextField } from '../../components/ui/TextField';
 import { PASSWORD_HINT, registerSchema, validate } from '../../validation/auth';
 import { AuthIntro } from './AuthIntro';
+import { useTranslation } from '../../i18n';
 
 const EMPTY = { name: '', email: '', phone: '', password: '', address: '' };
 
 // Creates a patient account (the backend always gives new accounts the patient role) and signs in
-export function RegisterScreen() {
+export function RegisterScreen({ navigation }) {
+  const { t } = useTranslation();
   const { register } = useAuth();
   const emailRef = useRef(null);
   const phoneRef = useRef(null);
@@ -20,6 +23,8 @@ export function RegisterScreen() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleStep, setGoogleStep] = useState(false);
+  const forgotPassword = useCallback(email => navigation.navigate('ForgotPassword', { email }), [navigation]);
 
   const field = name => ({
     value: values[name],
@@ -45,65 +50,71 @@ export function RegisterScreen() {
 
   return (
     <Screen scroll keyboard>
-      <AuthIntro title="Create your account" subtitle="Book blood tests and home sample collection, and get your reports here." />
+      <AuthIntro title={t('auth.registerTitle')} subtitle={t('auth.registerText')} />
 
-      <TextField
-        label="Full name"
-        {...field('name')}
-        autoCapitalize="words"
-        autoComplete="name"
-        returnKeyType="next"
-        onSubmitEditing={() => emailRef.current?.focus()}
-        submitBehavior="submit"
-      />
-      <TextField
-        ref={emailRef}
-        label="Email address"
-        {...field('email')}
-        placeholder="you@example.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoComplete="email"
-        autoCorrect={false}
-        returnKeyType="next"
-        onSubmitEditing={() => phoneRef.current?.focus()}
-        submitBehavior="submit"
-      />
-      <TextField
-        ref={phoneRef}
-        label="Mobile number"
-        {...field('phone')}
-        placeholder="10-digit mobile number"
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        returnKeyType="next"
-        onSubmitEditing={() => passwordRef.current?.focus()}
-        submitBehavior="submit"
-      />
-      <TextField
-        ref={passwordRef}
-        label="Password"
-        {...field('password')}
-        hint={PASSWORD_HINT}
-        secure
-        autoCapitalize="none"
-        autoComplete="new-password"
-        returnKeyType="next"
-        onSubmitEditing={() => addressRef.current?.focus()}
-        submitBehavior="submit"
-      />
-      <TextField
-        ref={addressRef}
-        label="Address (optional)"
-        {...field('address')}
-        placeholder="House, street, area, city"
-        autoComplete="street-address"
-        multiline
-      />
+      <GoogleSignInPanel onForgotPassword={forgotPassword} onStepChange={setGoogleStep} />
 
-      {formError ? <InlineAlert tone="error" message={formError} /> : null}
+      {googleStep ? null : (
+        <>
+          <TextField
+            label={t('auth.fullName')}
+            {...field('name')}
+            autoCapitalize="words"
+            autoComplete="name"
+            returnKeyType="next"
+            onSubmitEditing={() => emailRef.current?.focus()}
+            submitBehavior="submit"
+          />
+          <TextField
+            ref={emailRef}
+            label={t('common.emailAddress')}
+            {...field('email')}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            returnKeyType="next"
+            onSubmitEditing={() => phoneRef.current?.focus()}
+            submitBehavior="submit"
+          />
+          <TextField
+            ref={phoneRef}
+            label={t('common.mobileNumber')}
+            {...field('phone')}
+            placeholder={t('common.mobilePlaceholder')}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            submitBehavior="submit"
+          />
+          <TextField
+            ref={passwordRef}
+            label={t('common.password')}
+            {...field('password')}
+            hint={t(PASSWORD_HINT)}
+            secure
+            autoCapitalize="none"
+            autoComplete="new-password"
+            returnKeyType="next"
+            onSubmitEditing={() => addressRef.current?.focus()}
+            submitBehavior="submit"
+          />
+          <TextField
+            ref={addressRef}
+            label={t('auth.addressOptional')}
+            {...field('address')}
+            placeholder={t('auth.addressPlaceholder')}
+            autoComplete="street-address"
+            multiline
+          />
 
-      <Button title="Create account" onPress={submit} loading={submitting} />
+          {formError ? <InlineAlert tone="error" message={formError} /> : null}
+
+          <Button title={t('auth.createAccount')} onPress={submit} loading={submitting} />
+        </>
+      )}
     </Screen>
   );
 }

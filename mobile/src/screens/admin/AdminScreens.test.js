@@ -29,7 +29,7 @@ it('shows internal prices, filters tests, and sends edits to the real API adapte
   await render(<AdminTestsScreen />);
   expect(screen.getByText(/Internal base:/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Edit CBC'));
-  await fireEvent.changeText(screen.getByLabelText('selling Price'), '350');
+  await fireEvent.changeText(screen.getByLabelText('Selling price'), '350');
   await fireEvent.press(screen.getByText('Save test'));
   await waitFor(() => expect(mockWrite).toHaveBeenCalledWith('put', '/api/admin/tests/t1', expect.objectContaining({ sellingPrice: '350', basePrice: 80 })));
   await fireEvent.changeText(screen.getByLabelText('Search tests'), 'missing');
@@ -44,7 +44,7 @@ it('routes booking cards to details and filters by status', async () => {
   const navigation = { navigate: jest.fn() }; await render(<AdminOrdersScreen navigation={navigation} />);
   await fireEvent.press(screen.getByText('Booking details & reports'));
   expect(navigation.navigate).toHaveBeenCalledWith('AdminBookingDetails', { bookingId: 'b1' });
-  await fireEvent.press(screen.getByText('cancelled')); expect(screen.getByText('No matching results.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Cancelled')); expect(screen.getByText('No matching results.')).toBeTruthy();
 });
 it('shows booking identity and report selection without a fabricated report', async () => {
   await render(<AdminBookingDetailsScreen route={{ params: { bookingId: 'b1' } }} />);
@@ -79,4 +79,19 @@ it('surfaces server mutation errors', async () => {
   mockWrite.mockRejectedValue(new Error('Price rejected by server'));
   await render(<AdminTestsScreen />); await fireEvent.press(screen.getByText('Edit CBC')); await fireEvent.press(screen.getByText('Save test'));
   await waitFor(() => expect(screen.getByText('Price rejected by server')).toBeTruthy());
+});
+it('shows the admin screens in Marathi while filter values and lab data stay unchanged', async () => {
+  const i18n = require('../../i18n').default;
+  await i18n.changeLanguage('mr');
+  try {
+    await render(<AdminOrdersScreen navigation={{ navigate: jest.fn() }} />);
+    expect(screen.getByText('बुकिंग डॅशबोर्ड')).toBeTruthy();
+    expect(screen.getByText('Patient One')).toBeTruthy();
+    await fireEvent.press(screen.getByText('रद्द'));
+    expect(screen.getByText('जुळणारे निकाल नाहीत.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('सर्व'));
+    expect(screen.getByText('Patient One')).toBeTruthy();
+  } finally {
+    await i18n.changeLanguage('en');
+  }
 });

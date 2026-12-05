@@ -9,7 +9,11 @@ const raw = {
   logLevel: process.env.EXPO_PUBLIC_LOG_LEVEL,
   privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL,
   accountDeletionUrl: process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL,
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_SIGNIN_WEB_CLIENT_ID,
 };
+
+// A public OAuth client ID, such as 1234-abc.apps.googleusercontent.com. It is not a secret.
+const GOOGLE_CLIENT_ID = /^[0-9]+-[0-9a-z]+\.apps\.googleusercontent\.com$/;
 
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'silent'];
 
@@ -57,6 +61,8 @@ export function readConfig(values = raw, isDev = __DEV__, devServerHost = hostFr
       appVersion: Constants.expoConfig?.version ?? '0.0.0',
       privacyPolicyUrl: /^https:\/\//.test(values.privacyPolicyUrl ?? '') ? values.privacyPolicyUrl : null,
       accountDeletionUrl: /^https:\/\//.test(values.accountDeletionUrl ?? '') ? values.accountDeletionUrl : null,
+      // Without it the Google button is hidden, as on the website
+      googleWebClientId: GOOGLE_CLIENT_ID.test(String(values.googleWebClientId ?? '').trim()) ? String(values.googleWebClientId).trim() : null,
       isDev,
     },
   };
@@ -71,6 +77,7 @@ export const config = result.config ?? {
   logLevel: __DEV__ ? 'debug' : 'warn',
   requestTimeoutMs: REQUEST_TIMEOUT_MS,
   appVersion: Constants.expoConfig?.version ?? '0.0.0',
+  googleWebClientId: null,
   isDev: __DEV__,
 };
 export const configError = result.error ?? null;

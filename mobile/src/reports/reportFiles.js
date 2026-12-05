@@ -8,6 +8,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { logger } from '../utils/logger';
 import { parseReportFile, reportFileName } from './reportFile';
+import { translate, translatedMap } from '../i18n';
 
 export class ReportFileError extends Error {
   /** @param {'invalid'|'no-viewer'|'failed'} kind */
@@ -18,11 +19,11 @@ export class ReportFileError extends Error {
   }
 }
 
-export const REPORT_MESSAGES = {
-  invalid: 'This report file could not be opened. Please contact the lab and they will send it to you again.',
-  noViewer: 'No app on this phone can open this file. Please install a PDF viewer, or use Save to keep the file.',
-  failed: 'The report could not be prepared on this phone. Please try again.',
-};
+export const REPORT_MESSAGES = translatedMap({
+  invalid: 'reports.cantOpen',
+  noViewer: 'reports.noViewer',
+  failed: 'reports.prepareFailed',
+});
 
 const reportsFolder = () => new Directory(Paths.cache, 'reports');
 
@@ -85,7 +86,7 @@ export async function saveReportToDevice(report) {
     return 'saved';
   } catch (error) {
     logger.warn('A report could not be saved to the chosen folder', error);
-    throw new ReportFileError('failed', 'The report could not be saved in that folder. Please choose another folder.');
+    throw new ReportFileError('failed', translate('reports.saveFailed'));
   }
 }
 

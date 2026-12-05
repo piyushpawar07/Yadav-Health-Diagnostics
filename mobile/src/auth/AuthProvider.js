@@ -4,8 +4,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Alert } from 'react-native';
-import { fetchCurrentUser, registerRequest, signInRequest } from '../api/auth';
+import {
+  fetchCurrentUser,
+  googleCompleteRequest,
+  googleLinkRequest,
+  googleSignInRequest,
+  logoutRequest,
+  registerRequest,
+  signInRequest,
+} from '../api/auth';
 import { setAccessToken, setSessionExpiredListener } from '../api/client';
+import { translate } from '../i18n';
 import { clearReportFiles } from '../reports/reportFiles';
 import { logger } from '../utils/logger';
 import { tokenStorage } from './tokenStorage';
@@ -101,7 +110,7 @@ export function AuthProvider({ children }) {
         if (sessionEnding.current) return;
         sessionEnding.current = true;
         endSession();
-        Alert.alert('Signed out', 'Your session has ended. Please sign in again.');
+        Alert.alert(translate('account.signedOut'), translate('account.sessionEnded'));
       }),
     [endSession]
   );
@@ -113,10 +122,33 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async details => startSession(await registerRequest(details)), [startSession]);
 
-  const signOut = useCallback(() => {
+  // Google: returns the backend's reply. 'signed_in' starts the session here; 'signup_required' and
+  // 'link_required' are finished with completeGoogleSignup or linkGoogleAccount.
+  const signInWithGoogle = useCallback(
+    async credential => {
+      const reply = await googleSignInRequest(credential);
+      if (reply.status === 'signed_in') await startSession(reply);
+      return reply;
+    },
+    [startSession]
+  );
+  const completeGoogleSignup = useCallback(async details => startSession(await googleCompleteRequest(details)), [startSession]);
+  const linkGoogleAccount = useCallback(async details => startSession(await googleLinkRequest(details)), [startSession]);
+
+  // Tells the server first, so the token is revoked there too, then clears this phone. If the server
+  // cannot be reached the phone is still signed out; the token is deleted here and expires on its own.
+  const signedIn = state.status === 'signedIn';
+  const signOut = useCallback(async () => {
     sessionEnding.current = true;
+    if (signedIn) {
+      try {
+        await logoutRequest();
+      } catch (error) {
+        logger.warn('The server could not end the session; signing out on this phone only', error);
+      }
+    }
     return endSession();
-  }, [endSession]);
+  }, [signedIn, endSession]);
 
   const value = useMemo(
     () => ({
@@ -125,10 +157,13 @@ export function AuthProvider({ children }) {
       isAdmin: state.status === 'signedIn' && state.user?.role === 'admin',
       signIn,
       register,
+      signInWithGoogle,
+      completeGoogleSignup,
+      linkGoogleAccount,
       signOut,
       retryRestore: restoreSession,
     }),
-    [state, signIn, register, signOut, restoreSession]
+    [state, signIn, register, signInWithGoogle, completeGoogleSignup, linkGoogleAccount, signOut, restoreSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

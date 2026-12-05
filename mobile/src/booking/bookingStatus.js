@@ -1,46 +1,47 @@
 // How each booking status is shown. The statuses and their meaning come from the backend; the colours
 // follow the website's My Bookings badges.
+import { translate, translatedMap } from '../i18n';
 import { colors, palette, withAlpha } from '../theme';
 
 export const STATUS_DETAILS = {
   pending: {
-    label: 'Pending',
-    description: 'Booking received. The lab will confirm it soon.',
+    get label() { return translate('status.pending'); },
+    get description() { return translate('statusText.pending'); },
     color: palette.slate[300],
     background: palette.slate[800],
     border: palette.slate[700],
   },
   confirmed: {
-    label: 'Confirmed',
-    description: 'The lab has confirmed your appointment.',
+    get label() { return translate('status.confirmed'); },
+    get description() { return translate('statusText.confirmed'); },
     color: palette.amber[400],
     background: withAlpha(palette.amber[500], 0.1),
     border: withAlpha(palette.amber[500], 0.25),
   },
   sample_collected: {
-    label: 'Sample collected',
-    description: 'Your sample has been collected and is being tested.',
+    get label() { return translate('status.sample_collected'); },
+    get description() { return translate('statusText.sample_collected'); },
     color: palette.sky[400],
     background: withAlpha(palette.sky[400], 0.1),
     border: withAlpha(palette.sky[400], 0.25),
   },
   report_uploaded: {
-    label: 'Report ready',
-    description: 'Your report is ready to view.',
+    get label() { return translate('status.report_uploaded'); },
+    get description() { return translate('statusText.report_uploaded'); },
     color: colors.accent,
     background: colors.accentSoft,
     border: colors.accentBorder,
   },
   completed: {
-    label: 'Completed',
-    description: 'This booking is complete.',
+    get label() { return translate('status.completed'); },
+    get description() { return translate('statusText.completed'); },
     color: colors.accent,
     background: colors.accentSoft,
     border: colors.accentBorder,
   },
   cancelled: {
-    label: 'Cancelled',
-    description: 'This booking was cancelled.',
+    get label() { return translate('status.cancelled'); },
+    get description() { return translate('statusText.cancelled'); },
     color: colors.dangerText,
     background: colors.dangerSoft,
     border: colors.dangerBorder,
@@ -50,7 +51,7 @@ export const STATUS_DETAILS = {
 // The website offers the report once the lab has uploaded it
 export const hasReportStage = status => status === 'report_uploaded' || status === 'completed';
 
-export const VISIT_TYPE_LABELS = {
-  home_visit: 'Home sample collection',
-  lab_visit: 'Walk-in lab visit',
-};
+export const VISIT_TYPE_LABELS = translatedMap({
+  home_visit: 'visitType.home_visit',
+  lab_visit: 'visitType.lab_visit',
+});

@@ -2,58 +2,60 @@
 // The website lists fixed test names and prices under "Recommended Diagnostics"; some of those tests are
 // not in the catalogue and some prices differ from the real ones. The app instead recommends the real
 // catalogue tests that match each goal, with their live prices.
+import { translate } from '../i18n';
 import { matchesQuery } from './catalog';
 
+// Text is read through getters, so it follows the language the user picks
 export const HEALTH_GOALS = [
   {
     id: 'energy',
-    label: 'Fatigue & Low Energy',
-    insightLabel: 'Clinical Biomarker Insight',
-    title: 'Overcoming Fatigue & Persistent Low Energy',
-    text: 'Unexplained chronic tiredness is often traceable to underlying mineral deficiencies, red blood cell counts, or hormonal gland regulators. Evaluating complete blood elements and vitamin baseline reserves is the first step toward reclaiming optimal health.',
-    points: ['Assess Oxygen-Carrying capacity (Hemoglobin metric)', 'Screen for thyroid function assays & endocrine metabolic speeds'],
+    get label() { return translate('goals.energy.label'); },
+    get insightLabel() { return translate('goals.energy.insight'); },
+    get title() { return translate('goals.energy.title'); },
+    get text() { return translate('goals.energy.text'); },
+    get points() { return [translate('goals.energy.point1'), translate('goals.energy.point2')]; },
     searches: [
-      { label: 'Explore CBC Panels', query: 'CBC' },
-      { label: 'Search Thyroid Assays', query: 'Thyroid' },
+      { query: 'CBC', get label() { return translate('goals.energy.search1'); } },
+      { query: 'Thyroid', get label() { return translate('goals.energy.search2'); } },
     ],
     keywords: ['CBC', 'Thyroid'],
   },
   {
     id: 'heart',
-    label: 'Cardiac & Heart Health',
-    insightLabel: 'Cardiac Assessment Insight',
-    title: 'Cardiovascular Risk Screening',
-    text: 'Evaluating cholesterol levels (lipid indexes), triglycerides, and crucial ratios like HDL/LDL provides deep clinical foresight into stroke risk factors and artery condition. Home tests are ideal for screening without hospital anxiety.',
-    points: ['Evaluate bad lipid plaque concentrations (LDL)', 'Analyze overall heart and vascular baseline integrity'],
+    get label() { return translate('goals.heart.label'); },
+    get insightLabel() { return translate('goals.heart.insight'); },
+    get title() { return translate('goals.heart.title'); },
+    get text() { return translate('goals.heart.text'); },
+    get points() { return [translate('goals.heart.point1'), translate('goals.heart.point2')]; },
     searches: [
-      { label: 'Explore Lipid Panel', query: 'Lipid' },
-      { label: 'Search Heart Profiles', query: 'Cardi' },
+      { query: 'Lipid', get label() { return translate('goals.heart.search1'); } },
+      { query: 'Cardi', get label() { return translate('goals.heart.search2'); } },
     ],
     keywords: ['Lipid', 'Cholesterol', 'Cardi'],
   },
   {
     id: 'diabetes',
-    label: 'Metabolism & HbA1c',
-    insightLabel: 'Metabolic Guideline Insight',
-    title: 'Understanding Glycemic Averages & HbA1c',
-    text: 'Fluctuating insulin parameters can affect sleep quality, energy levels, and kidney resilience. Checking HbA1c provides an absolute average of blood sugar levels over the past 3-months, rendering simple point-in-time checks obsolete.',
-    points: ['Verify standard fasting plasma glucose values', 'Review long-term biological glucose attachment ratios'],
+    get label() { return translate('goals.diabetes.label'); },
+    get insightLabel() { return translate('goals.diabetes.insight'); },
+    get title() { return translate('goals.diabetes.title'); },
+    get text() { return translate('goals.diabetes.text'); },
+    get points() { return [translate('goals.diabetes.point1'), translate('goals.diabetes.point2')]; },
     searches: [
-      { label: 'Explore Sugar Panels', query: 'Glucose' },
-      { label: 'Fasting glucose tools', query: 'HbA1c' },
+      { query: 'Glucose', get label() { return translate('goals.diabetes.search1'); } },
+      { query: 'HbA1c', get label() { return translate('goals.diabetes.search2'); } },
     ],
     keywords: ['HbA1c', 'Glucose', 'Diabetes'],
   },
   {
     id: 'immunity',
-    label: 'Immunity & Shielding',
-    insightLabel: 'Shield Assessment Insight',
-    title: 'Immune Response & Defenses Testing',
-    text: 'Consistent auto-immune defense relies on vital white blood cells, neutrophil ratios, and essential biological cofactors like Vitamin D. Assessing standard biological shielding ensures we stay protected against ambient pathogens.',
-    points: ['Audit standard leukocyte counts & defensive profiles', 'Quantify natural vitamin D absorption thresholds'],
+    get label() { return translate('goals.immunity.label'); },
+    get insightLabel() { return translate('goals.immunity.insight'); },
+    get title() { return translate('goals.immunity.title'); },
+    get text() { return translate('goals.immunity.text'); },
+    get points() { return [translate('goals.immunity.point1'), translate('goals.immunity.point2')]; },
     searches: [
-      { label: 'Explore Immunity Audits', query: 'Immune' },
-      { label: 'Test cell counts', query: 'CBC' },
+      { query: 'Immune', get label() { return translate('goals.immunity.search1'); } },
+      { query: 'CBC', get label() { return translate('goals.immunity.search2'); } },
     ],
     keywords: ['Immun', 'Vitamin D', 'CBC', 'CRP'],
   },

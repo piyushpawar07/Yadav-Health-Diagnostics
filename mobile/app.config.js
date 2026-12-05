@@ -3,7 +3,8 @@
 // Each variant gets its own Android package, so all three can be installed on one phone.
 
 const VARIANT = process.env.APP_VARIANT || 'development';
-const PROJECT_ID = process.env.EAS_PROJECT_ID;
+// The Expo project this folder is linked to (eas init). Public, not a secret; EAS_PROJECT_ID can override it.
+const PROJECT_ID = process.env.EAS_PROJECT_ID || '6427407d-cc19-4de6-9eb7-52824c4fb0e2';
 const VERSION = require('./package.json').version;
 
 // Permanent once the app is published on Google Play: confirm it before the first upload
@@ -103,6 +104,6 @@ module.exports = () => {
       'expo-sharing',
       '@react-native-community/datetimepicker',
     ],
-    extra: { appVariant: VARIANT, ...(PROJECT_ID && { eas: { projectId: PROJECT_ID } }) },
+    extra: { appVariant: VARIANT, eas: { projectId: PROJECT_ID } },
   };
 };

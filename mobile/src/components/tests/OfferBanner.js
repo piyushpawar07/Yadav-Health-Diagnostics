@@ -6,20 +6,22 @@ import { colors, radius, spacing } from '../../theme';
 import { formatShortDateTime } from '../../utils/format';
 import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
+import { useTranslation } from '../../i18n';
 
 const MAX_POSTER_HEIGHT = 420;
 
 // The running festival offer, like the website's OfferBanner: the admin's poster (if any) and a line
 // with the offer's end time. The poster's own shape decides its height.
 export function OfferBanner({ offer, onBrowse }) {
+  const { t } = useTranslation();
   const [aspectRatio, setAspectRatio] = useState(null);
   const [posterFailed, setPosterFailed] = useState(false);
   const showPoster = Boolean(offer.posterUrl) && !posterFailed;
 
   return (
-    <View style={styles.box} accessibilityLabel={`${offer.name} offer`}>
+    <View style={styles.box} accessibilityLabel={t('tests.offerLabel', { name: offer.name })}>
       {showPoster ? (
-        <Pressable onPress={onBrowse} accessibilityRole="imagebutton" accessibilityLabel={`${offer.name} offer poster. View offer prices`}>
+        <Pressable onPress={onBrowse} accessibilityRole="imagebutton" accessibilityLabel={t('tests.posterLabel', { name: offer.name })}>
           <Image
             source={{ uri: resolveApiUrl(offer.posterUrl) }}
             onLoad={({ nativeEvent }) => {
@@ -38,11 +40,11 @@ export function OfferBanner({ offer, onBrowse }) {
           <AppText variant="body" color="textStrong" style={styles.flex}>
             <AppText variant="bodyStrong" color="warningText">
               {offer.name}
-            </AppText>{' '}
-            is live: special prices on blood tests until {formatShortDateTime(offer.endsAt)}.
+            </AppText>
+            {t('tests.offerUntil', { date: formatShortDateTime(offer.endsAt) })}
           </AppText>
         </View>
-        <Button title="View offer prices" icon={ArrowRight} variant="secondary" compact onPress={onBrowse} />
+        <Button title={t('tests.viewOfferPrices')} icon={ArrowRight} variant="secondary" compact onPress={onBrowse} />
       </View>
     </View>
   );

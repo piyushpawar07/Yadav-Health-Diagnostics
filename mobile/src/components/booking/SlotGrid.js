@@ -2,18 +2,20 @@ import { Lock } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getSlotState } from '../../booking/schedule';
 import { colors, palette, radius, spacing } from '../../theme';
+import { translate, useTranslation } from '../../i18n';
 import { AppText } from '../ui/AppText';
 
 const STATUS_TEXT = {
-  past: () => 'Passed',
-  frozen: () => 'Not available',
-  full: () => 'Fully booked',
-  available: remaining => `${remaining} ${remaining === 1 ? 'place' : 'places'} left`,
+  past: () => translate('booking.slotPassed'),
+  frozen: () => translate('booking.slotNotAvailable'),
+  full: () => translate('booking.slotFull'),
+  available: remaining => translate('booking.placesLeft', { count: remaining }),
 };
 
 // The time slots for one day with live availability from the server, as on the website: passed,
 // frozen and full slots cannot be chosen, and a slot with two or fewer places left shows in amber.
 export function SlotGrid({ date, slots, selectedTime, onSelect }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.grid} accessibilityRole="radiogroup">
       {slots.map(slot => {
@@ -52,7 +54,7 @@ export function SlotGrid({ date, slots, selectedTime, onSelect }) {
               </AppText>
             </View>
             <AppText variant="small" color="textMuted">
-              {booked}/{capacity} booked
+              {t('booking.slotBooked', { booked, capacity })}
             </AppText>
           </Pressable>
         );

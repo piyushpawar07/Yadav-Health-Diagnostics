@@ -31,6 +31,18 @@ export const sessionSchema = z.object({
   user: userSchema,
 });
 
+// Reply from /auth/google: signed in, a new patient who must add a mobile number, or an existing
+// account that must confirm its password once (sent with status 409)
+export const googleReplySchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('signed_in'), token: z.string().min(20), user: userSchema }),
+  z.object({
+    status: z.literal('signup_required'),
+    signupToken: z.string().min(1),
+    profile: z.object({ name: z.string(), email: z.string() }),
+  }),
+  z.object({ status: z.literal('link_required'), linkToken: z.string().min(1), email: z.string() }),
+]);
+
 // Reply from /auth/me
 export const currentUserSchema = z.object({ user: userSchema });
 

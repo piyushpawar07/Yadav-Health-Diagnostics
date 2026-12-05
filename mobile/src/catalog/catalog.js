@@ -1,11 +1,14 @@
 // Searching, filtering and sorting the test catalogue. Search matches the test name or category, the same
 // as the website. Sorting uses the server's final prices; it never changes them.
+import { translate } from '../i18n';
+
+const sortOption = (value, key) => ({ value, get label() { return translate(key); } });
 
 export const SORT_OPTIONS = [
-  { value: 'recommended', label: 'Recommended' },
-  { value: 'price-asc', label: 'Price: low to high' },
-  { value: 'price-desc', label: 'Price: high to low' },
-  { value: 'name', label: 'Name A–Z' },
+  sortOption('recommended', 'sort.recommended'),
+  sortOption('price-asc', 'sort.priceAsc'),
+  sortOption('price-desc', 'sort.priceDesc'),
+  sortOption('name', 'sort.name'),
 ];
 
 export function matchesQuery(test, query) {

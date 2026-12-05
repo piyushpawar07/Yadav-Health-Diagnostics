@@ -2,9 +2,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { colors, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 // A spinner with a message. If loading takes a while, it explains that the server may be waking up.
 export function LoadingState({ message = 'Loading…', fill = true }) {
+  const { t } = useTranslation();
   const slow = useDelayedFlag(true);
   return (
     <View style={[styles.box, fill && styles.fill]} accessibilityRole="progressbar" accessibilityLabel={message}>
@@ -14,7 +16,7 @@ export function LoadingState({ message = 'Loading…', fill = true }) {
       </AppText>
       {slow ? (
         <AppText variant="small" color="textMuted" align="center">
-          The server can take up to a minute to start when it has not been used for a while.
+          {t('feedback.slowStart')}
         </AppText>
       ) : null}
     </View>

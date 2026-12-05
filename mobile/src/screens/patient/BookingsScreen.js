@@ -14,16 +14,18 @@ import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import { Screen } from '../../components/ui/Screen';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { colors, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 function BookingList({ navigation }) {
+  const { t } = useTranslation();
   // Checked again while this screen is open, so status changes made by the lab show up
   const isFocused = useIsFocused();
   const bookings = useMyBookings({ subscribed: isFocused });
   const { refreshing, onRefresh } = usePullToRefresh(bookings.refetch);
   const onOpen = useCallback(booking => navigation.navigate('BookingDetails', { bookingId: booking.id }), [navigation]);
 
-  if (bookings.isPending) return <LoadingState message="Loading your bookings…" />;
-  if (bookings.isError && !bookings.data) return <ErrorState title="Bookings unavailable" error={bookings.error} onRetry={bookings.refetch} />;
+  if (bookings.isPending) return <LoadingState message={t('bookings.loading')} />;
+  if (bookings.isError && !bookings.data) return <ErrorState title={t('bookings.unavailable')} error={bookings.error} onRetry={bookings.refetch} />;
 
   return (
     <FlatList
@@ -32,9 +34,9 @@ function BookingList({ navigation }) {
       renderItem={({ item }) => <BookingCard booking={item} onOpen={onOpen} />}
       ListHeaderComponent={
         <View style={styles.header}>
-          <AppText variant="title">Your Appointment History</AppText>
+          <AppText variant="title">{t('bookings.title')}</AppText>
           <AppText variant="small" color="textSecondary">
-            Track your bookings, sample collection and reports. Pull down to check for updates from the lab.
+            {t('bookings.subtitle')}
           </AppText>
         </View>
       }
@@ -42,12 +44,12 @@ function BookingList({ navigation }) {
         <View style={styles.empty}>
           <CalendarDays color={colors.textMuted} size={36} />
           <AppText variant="heading" align="center">
-            No Bookings Recorded Yet
+            {t('bookings.emptyTitle')}
           </AppText>
           <AppText variant="body" color="textSecondary" align="center">
-            Any future laboratory bookings you record will compile safely here.
+            {t('bookings.emptyText')}
           </AppText>
-          <Button title="Browse tests" icon={FlaskConical} onPress={() => navigation.navigate('Tests')} />
+          <Button title={t('common.browseTests')} icon={FlaskConical} onPress={() => navigation.navigate(t('common.tests'))} />
         </View>
       }
       contentContainerStyle={styles.list}
@@ -58,13 +60,14 @@ function BookingList({ navigation }) {
 
 // The website's "My Bookings"
 export function BookingsScreen({ navigation }) {
+  const { t } = useTranslation();
   const { isSignedIn } = useAuth();
   return (
     <Screen padded={false} edges={[]}>
       {isSignedIn ? (
         <BookingList navigation={navigation} />
       ) : (
-        <SignInPrompt icon={CalendarDays} title="My bookings" description="Sign in to book tests and see your appointments." />
+        <SignInPrompt icon={CalendarDays} title={t('bookings.myBookings')} description={t('bookings.signInText')} />
       )}
     </Screen>
   );

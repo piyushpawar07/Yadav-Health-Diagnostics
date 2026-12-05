@@ -13,6 +13,7 @@ import { getCurrentLocation } from '../../location/currentLocation';
 import { buildPinPickerHtml } from '../../maps/mapPages';
 import { colors, spacing } from '../../theme';
 import { openExternal } from '../../utils/openExternal';
+import { useTranslation } from '../../i18n';
 
 const LOW_ACCURACY_METERS = 200;
 // The map page's address. Map tile servers see it as the referring site, as they do for the website.
@@ -23,6 +24,7 @@ const isCoordinate = (value, limit) => typeof value === 'number' && Number.isFin
 // The website's pin step for home visits: the patient moves the pin onto their roof (drag it or tap the
 // map), switching between satellite and street maps, and confirms it. Phone GPS can be far off indoors.
 export function PinPickerScreen({ navigation }) {
+  const { t } = useTranslation();
   const draft = useBookingDraft();
   const webViewRef = useRef(null);
   const start = draft.location;
@@ -36,7 +38,7 @@ export function PinPickerScreen({ navigation }) {
   if (!start || !html) {
     return (
       <Screen>
-        <ErrorState title="Share your location first" message="Go back and tap Share my current location while you are at home." onRetry={() => navigation.goBack()} retryLabel="Go back" />
+        <ErrorState title={t('pin.shareFirst')} message={t('pin.shareFirstText')} onRetry={() => navigation.goBack()} retryLabel={t('common.goBack')} />
       </Screen>
     );
   }
@@ -77,7 +79,7 @@ export function PinPickerScreen({ navigation }) {
       <View style={styles.instructions}>
         <MapPin color={colors.accent} size={18} />
         <AppText variant="small" color="textStrong" style={styles.flex}>
-          Find your roof on the map. If the pin is not on it, drag the pin or tap the map to move it.
+          {t('pin.findRoof')}
         </AppText>
       </View>
       <WebView
@@ -94,12 +96,12 @@ export function PinPickerScreen({ navigation }) {
         setSupportMultipleWindows={false}
         allowFileAccess={false}
         style={styles.map}
-        accessibilityLabel="Map with a pin for your home"
+        accessibilityLabel={t('pin.mapLabel')}
       />
       <View style={styles.panel}>
         {accuracy !== null && accuracy > LOW_ACCURACY_METERS ? (
           <AppText variant="small" color="warningText">
-            {`Your phone's location is approximate (about ${accuracy} m). Please move the pin to your roof.`}
+            {t('pin.approx', { meters: accuracy })}
           </AppText>
         ) : null}
         {pin ? (
@@ -108,8 +110,8 @@ export function PinPickerScreen({ navigation }) {
           </AppText>
         ) : null}
         {error ? <InlineAlert tone="error" message={error} /> : null}
-        <Button title="Yes, the pin is on the correct place" icon={CircleCheck} onPress={confirm} />
-        <Button title="Locate me again" icon={LocateFixed} variant="secondary" compact loading={locating} onPress={locateAgain} />
+        <Button title={t('pin.confirm')} icon={CircleCheck} onPress={confirm} />
+        <Button title={t('pin.locateAgain')} icon={LocateFixed} variant="secondary" compact loading={locating} onPress={locateAgain} />
       </View>
     </Screen>
   );

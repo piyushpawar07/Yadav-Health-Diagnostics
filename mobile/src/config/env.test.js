@@ -50,4 +50,11 @@ describe('readConfig', () => {
     expect(readConfig({ apiUrl: 'https://a.example', staffGateCode: '  ' }, true).config.staffGateCode).toBeNull();
     expect(readConfig({ apiUrl: 'https://a.example', staffGateCode: ' 1234 ' }, true).config.staffGateCode).toBe('1234');
   });
+
+  it('accepts only a Google OAuth client ID for Google sign-in, and hides it otherwise', () => {
+    const google = value => readConfig({ apiUrl: 'https://a.example', googleWebClientId: value }, true).config.googleWebClientId;
+    expect(google(' 123-abc.apps.googleusercontent.com ')).toBe('123-abc.apps.googleusercontent.com');
+    expect(google('')).toBeNull();
+    expect(google('GOCSPX-not-a-client-id')).toBeNull();
+  });
 });

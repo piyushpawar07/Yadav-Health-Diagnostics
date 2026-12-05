@@ -15,10 +15,12 @@ import { Screen } from '../../components/ui/Screen';
 import { SearchField } from '../../components/ui/SearchField';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { colors, radius, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 // The website's "Standard Biomarker Catalogue": every active test with the server's prices, searchable
 // by name or category, with category filters and sorting added for phones.
 export function TestsScreen({ navigation, route }) {
+  const { t } = useTranslation();
   const catalog = useCatalog();
   const cart = useCart();
   const searchRef = useRef(null);
@@ -48,11 +50,11 @@ export function TestsScreen({ navigation, route }) {
   const onAdd = useCallback(test => add(test.id), [add]);
   const onOpen = useCallback(test => navigation.navigate('TestDetails', { testId: test.id }), [navigation]);
 
-  if (catalog.isPending) return <Screen><LoadingState message="Loading tests…" /></Screen>;
+  if (catalog.isPending) return <Screen><LoadingState message={t('common.loadingTests')} /></Screen>;
   if (catalog.isError && !catalog.data) {
     return (
       <Screen>
-        <ErrorState title="Tests unavailable" error={catalog.error} onRetry={catalog.refetch} />
+        <ErrorState title={t('common.testsUnavailable')} error={catalog.error} onRetry={catalog.refetch} />
       </Screen>
     );
   }
@@ -64,12 +66,12 @@ export function TestsScreen({ navigation, route }) {
         ref={searchRef}
         value={query}
         onChangeText={setQuery}
-        placeholder="Search by test name, category..."
-        accessibilityLabel="Search tests"
+        placeholder={t('tests.searchPlaceholder')}
+        accessibilityLabel={t('home.searchTests')}
       />
       {categories.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label="All" selected={!category} onPress={() => setCategory(null)} />
+          <Chip label={t('tests.all')} selected={!category} onPress={() => setCategory(null)} />
           {categories.map(item => (
             <Chip key={item} label={item} selected={category === item} onPress={() => setCategory(category === item ? null : item)} />
           ))}
@@ -85,7 +87,7 @@ export function TestsScreen({ navigation, route }) {
         <View style={styles.offer}>
           <Sparkles color={colors.warningText} size={16} />
           <AppText variant="small" color="warningText" style={styles.flex}>
-            {offer.name} is live. The prices below already include the discount.
+            {offer.name} {t('tests.offerLive')}
           </AppText>
         </View>
       ) : null}
@@ -107,10 +109,10 @@ export function TestsScreen({ navigation, route }) {
           <View style={styles.empty}>
             <FlaskConical color={colors.textMuted} size={36} />
             <AppText variant="heading" align="center">
-              No Tests Match Your Keywords
+              {t('tests.emptyTitle')}
             </AppText>
             <AppText variant="body" color="textSecondary" align="center">
-              Try looking up common diagnostics terms like CBC, Cholesterol, Hormone, Sugar, or LFT.
+              {t('tests.emptyText')}
             </AppText>
           </View>
         }

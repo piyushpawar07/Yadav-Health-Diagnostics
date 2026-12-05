@@ -4,15 +4,17 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { describeDate, fromDateString, nowInIndia, toDateString, upcomingDays } from '../../booking/schedule';
 import { colors, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 function DayCard({ date, selected, isToday, onPress }) {
+  const { t } = useTranslation();
   const { weekday, day, month } = describeDate(date);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${weekday} ${day} ${month}${isToday ? ', today' : ''}`}
+      accessibilityLabel={`${weekday} ${day} ${month}${isToday ? t('booking.todayLabel') : ''}`}
       style={[styles.card, selected && styles.selected]}
     >
       <AppText variant="overline" color={selected ? 'accent' : 'textSecondary'}>
@@ -26,7 +28,7 @@ function DayCard({ date, selected, isToday, onPress }) {
       </AppText>
       {isToday ? (
         <AppText variant="overline" color="accent">
-          Today
+          {t('common.today')}
         </AppText>
       ) : null}
     </Pressable>
@@ -36,6 +38,7 @@ function DayCard({ date, selected, isToday, onPress }) {
 // The website's day-by-day calendar (today and the next six days, in Indian time), plus any later date
 // from the phone's calendar, like the website's "Or choose custom date"
 export function DateRail({ selectedDate, onSelect }) {
+  const { t } = useTranslation();
   const days = upcomingDays(7);
   const customDate = selectedDate && !days.some(day => day.date === selectedDate) ? selectedDate : null;
 
@@ -55,10 +58,10 @@ export function DateRail({ selectedDate, onSelect }) {
         <DayCard key={day.date} date={day.date} isToday={day.isToday} selected={day.date === selectedDate} onPress={() => onSelect(day.date)} />
       ))}
       {customDate ? <DayCard date={customDate} selected onPress={openCalendar} /> : null}
-      <Pressable onPress={openCalendar} accessibilityRole="button" accessibilityLabel="Choose another date" style={[styles.card, styles.other]}>
+      <Pressable onPress={openCalendar} accessibilityRole="button" accessibilityLabel={t('booking.chooseDate')} style={[styles.card, styles.other]}>
         <CalendarDays color={colors.accent} size={22} />
         <AppText variant="label" color="accent" align="center">
-          Other{'\n'}date
+          {t('booking.otherDate')}
         </AppText>
       </Pressable>
     </ScrollView>

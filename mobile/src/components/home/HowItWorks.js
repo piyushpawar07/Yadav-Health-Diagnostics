@@ -3,37 +3,23 @@ import { StyleSheet, View } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
 import { Card } from '../ui/Card';
+import { useTranslation } from '../../i18n';
 
 // The website's "How Home Specimen Collection Works", in its own words
 const STEPS = [
-  {
-    icon: Search,
-    title: 'Select Health Tests',
-    text: 'Search individual blood panels or complete health packages. Add them dynamically to your cart with up-to-date transparent pricing.',
-  },
-  {
-    icon: CalendarDays,
-    title: 'Book Comfortable Slot',
-    text: 'Pick any preferred date and convenient 2-hour interval. Our online slot visualizer monitors phlebotomy capacity live in your zone.',
-  },
-  {
-    icon: FlaskConical,
-    title: 'Sterile Specimen Draw',
-    text: 'A registered phlebotomist visits with medical ice boxes, collecting sample tubes securely using zero-contamination materials.',
-  },
-  {
-    icon: FileText,
-    title: 'View Bio-Reports Portal',
-    text: 'Check verified clinical PDF biomarkers directly under your patient account within 12 hours. Track biological changes dynamically.',
-  },
+  { icon: Search, title: 'home.step1Title', text: 'home.step1Text' },
+  { icon: CalendarDays, title: 'home.step2Title', text: 'home.step2Text' },
+  { icon: FlaskConical, title: 'home.step3Title', text: 'home.step3Text' },
+  { icon: FileText, title: 'home.step4Title', text: 'home.step4Text' },
 ];
 
 export function HowItWorks() {
+  const { t } = useTranslation();
   return (
     <Card>
-      <AppText variant="heading">How Home Specimen Collection Works</AppText>
+      <AppText variant="heading">{t('home.stepsTitle')}</AppText>
       <AppText variant="small" color="textSecondary">
-        Get professional health tests done in four effortless steps right at your doorstep
+        {t('home.stepsSubtitle')}
       </AppText>
       <View style={styles.steps}>
         {STEPS.map(({ icon: Icon, title, text }, index) => (
@@ -43,11 +29,11 @@ export function HowItWorks() {
             </View>
             <View style={styles.texts}>
               <AppText variant="overline" color="textMuted">
-                Step {String(index + 1).padStart(2, '0')}
+                {t('home.step')} {String(index + 1).padStart(2, '0')}
               </AppText>
-              <AppText variant="bodyStrong">{title}</AppText>
+              <AppText variant="bodyStrong">{t(title)}</AppText>
               <AppText variant="small" color="textSecondary">
-                {text}
+                {t(text)}
               </AppText>
             </View>
           </View>

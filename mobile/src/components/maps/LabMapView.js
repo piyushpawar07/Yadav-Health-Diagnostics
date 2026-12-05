@@ -9,6 +9,7 @@ import { colors, radius, spacing } from '../../theme';
 import { openExternal } from '../../utils/openExternal';
 import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
+import { useTranslation } from '../../i18n';
 
 // The page's own address. Nothing is loaded from it; Android needs one for a page made in the app, and
 // the map tile servers see it as the site showing the map, as they do for the website.
@@ -23,6 +24,7 @@ export function onMapNavigation(request) {
 
 // The lab on a map, pinned at the coordinates the admin set: the same point "Get directions" leads to
 export function LabMapView({ labInfo, height = 280 }) {
+  const { t } = useTranslation();
   const { labName, latitude, longitude } = labInfo;
   const located = hasCoordinates({ latitude, longitude });
   // Rebuilt only when the lab's position or name changes, so the map does not reload on every refresh
@@ -36,9 +38,9 @@ export function LabMapView({ labInfo, height = 280 }) {
       <View style={[styles.frame, styles.empty, { height }]}>
         <MapPinOff color={colors.textMuted} size={32} />
         <AppText variant="small" color="textSecondary" align="center">
-          The lab has not set its map location yet. You can still find it in Google Maps by its address.
+          {t('lab.noLocation')}
         </AppText>
-        <Button title="Open in Google Maps" icon={Navigation} variant="secondary" compact onPress={() => openExternal(labMapLink(labInfo))} />
+        <Button title={t('lab.openGoogleMaps')} icon={Navigation} variant="secondary" compact onPress={() => openExternal(labMapLink(labInfo))} />
       </View>
     );
   }
@@ -59,7 +61,7 @@ export function LabMapView({ labInfo, height = 280 }) {
           </View>
         )}
         style={styles.webview}
-        accessibilityLabel={`Map showing ${labName}`}
+        accessibilityLabel={t('lab.mapShowing', { name: labName })}
       />
     </View>
   );

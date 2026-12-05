@@ -4,9 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
+import { useTranslation } from '../../i18n';
 
 // Shown to visitors on sections that need an account, like "My Bookings" on the website
 export function SignInPrompt({ icon: Icon = LogIn, title, description }) {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   return (
     <View style={styles.box}>
@@ -20,8 +22,8 @@ export function SignInPrompt({ icon: Icon = LogIn, title, description }) {
         {description}
       </AppText>
       <View style={styles.actions}>
-        <Button title="Sign in" onPress={() => navigation.navigate('Login')} />
-        <Button title="Create an account" variant="secondary" onPress={() => navigation.navigate('Register')} />
+        <Button title={t('common.signIn')} onPress={() => navigation.navigate('Login')} />
+        <Button title={t('common.createAnAccount')} variant="secondary" onPress={() => navigation.navigate('Register')} />
       </View>
     </View>
   );

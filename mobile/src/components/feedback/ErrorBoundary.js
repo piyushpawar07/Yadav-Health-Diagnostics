@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { translate } from '../../i18n';
 import { colors } from '../../theme';
 import { logger } from '../../utils/logger';
 import { ErrorState } from './ErrorState';
@@ -22,8 +23,8 @@ export class ErrorBoundary extends Component {
     return (
       <View style={styles.fill}>
         <ErrorState
-          title="Something went wrong"
-          message="The app hit an unexpected problem. Please try again."
+          title={translate('common.somethingWrong')}
+          message={translate('feedback.crashed')}
           onRetry={() => this.setState({ failed: false })}
         />
       </View>

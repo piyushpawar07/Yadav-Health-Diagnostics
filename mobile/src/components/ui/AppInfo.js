@@ -4,16 +4,18 @@ import { spacing } from '../../theme';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { openExternal } from '../../utils/openExternal';
+import { useTranslation } from '../../i18n';
 
 // App version for support calls. Development builds also show which backend the app talks to.
 export function AppInfo() {
+  const { t } = useTranslation();
   return (
     <View style={styles.box}>
       <AppText variant="small" color="textMuted" align="center">
-        Yadav Health Diagnostics · version {config.appVersion}
+        {t('common.version')} {config.appVersion}
       </AppText>
-      {config.privacyPolicyUrl && <Button title="Privacy policy" variant="ghost" onPress={() => openExternal(config.privacyPolicyUrl)} />}
-      {config.accountDeletionUrl && <Button title="Request account deletion" variant="ghost" onPress={() => openExternal(config.accountDeletionUrl)} />}
+      {config.privacyPolicyUrl && <Button title={t('common.privacyPolicy')} variant="ghost" onPress={() => openExternal(config.privacyPolicyUrl)} />}
+      {config.accountDeletionUrl && <Button title={t('common.requestDeletion')} variant="ghost" onPress={() => openExternal(config.accountDeletionUrl)} />}
       {config.isDev ? (
         <AppText variant="mono" color="textMuted" align="center">
           API: {config.apiUrl}

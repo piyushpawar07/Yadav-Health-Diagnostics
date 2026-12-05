@@ -4,9 +4,11 @@ import { colors, radius, spacing } from '../../theme';
 import { AppText } from './AppText';
 import { Card } from './Card';
 import { InfoRow } from './InfoRow';
+import { useTranslation } from '../../i18n';
 
 // The signed-in person's details, as returned by the backend (/api/auth/me)
 export function ProfileCard({ user, roleLabel }) {
+  const { t } = useTranslation();
   return (
     <Card>
       <View style={styles.header}>
@@ -20,9 +22,9 @@ export function ProfileCard({ user, roleLabel }) {
           </AppText>
         </View>
       </View>
-      <InfoRow icon={Mail} label="Email" value={user.email} />
-      {user.phone ? <InfoRow icon={Phone} label="Mobile" value={user.phone} /> : null}
-      {user.address ? <InfoRow icon={MapPin} label="Address" value={user.address} /> : null}
+      <InfoRow icon={Mail} label={t('common.email')} value={user.email} />
+      {user.phone ? <InfoRow icon={Phone} label={t('common.mobile')} value={user.phone} /> : null}
+      {user.address ? <InfoRow icon={MapPin} label={t('common.address')} value={user.address} /> : null}
     </Card>
   );
 }

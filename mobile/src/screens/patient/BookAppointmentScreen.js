@@ -24,9 +24,8 @@ import { TextField } from '../../components/ui/TextField';
 import { getCurrentLocation } from '../../location/currentLocation';
 import { labDirectionsUrl } from '../../maps/mapUrls';
 import { openExternal } from '../../utils/openExternal';
+import { translate, useTranslation } from '../../i18n';
 
-const CONNECTION_LOST =
-  'The connection was lost before the lab confirmed your booking, so it may have been saved. Please check My Bookings before trying again.';
 
 function Section({ title, children, error }) {
   return (
@@ -45,6 +44,7 @@ function Section({ title, children, error }) {
 // The website's booking form: date, live time slots, home or lab visit, home-visit details with a
 // confirmed map pin, then the booking. Only test IDs are sent; the server sets every price.
 export function BookAppointmentScreen({ navigation }) {
+  const { t } = useTranslation();
   const isFocused = useIsFocused();
   const queryClient = useQueryClient();
   const draft = useBookingDraft();
@@ -101,7 +101,7 @@ export function BookAppointmentScreen({ navigation }) {
     if (!result.ok) {
       setErrors(result.errors);
       const first = ERROR_ORDER.find(field => result.errors[field]);
-      setSubmitError(result.errors[first] ?? 'Please check the details above.');
+      setSubmitError(result.errors[first] ?? t('booking.checkDetails'));
       return;
     }
 
@@ -126,7 +126,7 @@ export function BookAppointmentScreen({ navigation }) {
       });
     } catch (error) {
       const connectionLost = error.kind === 'network' || error.kind === 'timeout';
-      setSubmitError(connectionLost ? CONNECTION_LOST : error.message);
+      setSubmitError(connectionLost ? translate('booking.maybeSaved') : error.message);
       if (connectionLost) queryClient.invalidateQueries({ queryKey: queryKeys.myBookings });
       // The slot may have filled up, or a price or offer changed, while the patient was booking
       if (draft.date) queryClient.invalidateQueries({ queryKey: queryKeys.slots(draft.date) });
@@ -141,21 +141,21 @@ export function BookAppointmentScreen({ navigation }) {
     return (
       <Screen>
         <ErrorState
-          title="Your cart is empty"
-          message="Add tests to your cart before booking an appointment."
-          secondaryAction={{ title: 'Browse tests', icon: FlaskConical, onPress: () => navigation.navigate('MainTabs', { screen: 'Tests' }) }}
+          title={t('booking.cartEmptyTitle')}
+          message={t('booking.cartEmptyText')}
+          secondaryAction={{ title: t('common.browseTests'), icon: FlaskConical, onPress: () => navigation.navigate('MainTabs', { screen: t('common.tests') }) }}
         />
       </Screen>
     );
   }
-  if (catalog.isPending) return <Screen><LoadingState message="Loading prices…" /></Screen>;
+  if (catalog.isPending) return <Screen><LoadingState message={t('common.loadingPrices')} /></Screen>;
 
   const lab = labInfo.data;
   const isHome = draft.visitType === 'home_visit';
 
   return (
     <Screen scroll keyboard>
-      <Section title="1. Appointment date *" error={errors.date}>
+      <Section title={t('booking.step1')} error={errors.date}>
         <DateRail
           selectedDate={draft.date}
           onSelect={date => {
@@ -166,15 +166,15 @@ export function BookAppointmentScreen({ navigation }) {
         />
       </Section>
 
-      <Section title="2. Collection time *" error={errors.time}>
+      <Section title={t('booking.step2')} error={errors.time}>
         {!draft.date ? (
           <AppText variant="small" color="textSecondary">
-            Please select a date above to see the free time slots.
+            {t('booking.pickDateFirst')}
           </AppText>
         ) : slots.isPending ? (
-          <LoadingState message="Checking free slots…" fill={false} />
+          <LoadingState message={t('booking.checkingSlots')} fill={false} />
         ) : slots.isError && !slots.data ? (
-          <ErrorState title="Slots unavailable" error={slots.error} onRetry={slots.refetch} fill={false} />
+          <ErrorState title={t('booking.slotsUnavailable')} error={slots.error} onRetry={slots.refetch} fill={false} />
         ) : (
           <SlotGrid
             date={draft.date}
@@ -188,44 +188,44 @@ export function BookAppointmentScreen({ navigation }) {
         )}
       </Section>
 
-      <Section title="3. Visit type *">
+      <Section title={t('booking.step3')}>
         <VisitTypeOption
           icon={House}
-          title="Home sample collection"
-          description="Pathologist collects the blood sample directly from your given address."
+          title={t('visitType.home_visit')}
+          description={t('booking.homeText')}
           selected={isHome}
           onPress={() => draft.setVisitType('home_visit')}
         />
         <VisitTypeOption
           icon={Building2}
-          title="Walk-in lab visit"
-          description="Come directly to our registered primary Yadav lab branch for the draw."
+          title={t('visitType.lab_visit')}
+          description={t('booking.labText')}
           selected={!isHome}
           onPress={() => draft.setVisitType('lab_visit')}
         />
       </Section>
 
       {isHome ? (
-        <Section title="4. Home visit details *">
-          <TextField label="Mobile number *" {...detailField('contactPhone')} placeholder="10-digit mobile number" keyboardType="phone-pad" autoComplete="tel" />
+        <Section title={t('booking.step4Home')}>
+          <TextField label={t('booking.mobileStar')} {...detailField('contactPhone')} placeholder={t('common.mobilePlaceholder')} keyboardType="phone-pad" autoComplete="tel" />
           <TextField
-            label="Full address *"
+            label={t('booking.fullAddress')}
             {...detailField('visitAddress')}
-            placeholder="House no, street, area, city"
+            placeholder={t('booking.addressPlaceholder')}
             maxLength={FIELD_LIMITS.address}
             autoComplete="street-address"
             multiline
           />
-          <TextField label="Village / area name *" {...detailField('visitArea')} maxLength={FIELD_LIMITS.area} autoCapitalize="words" />
+          <TextField label={t('booking.area')} {...detailField('visitArea')} maxLength={FIELD_LIMITS.area} autoCapitalize="words" />
           <TextField
-            label="PIN code *"
+            label={t('booking.pincode')}
             {...detailField('visitPincode')}
-            placeholder="6-digit PIN code"
+            placeholder={t('booking.pincodePlaceholder')}
             keyboardType="number-pad"
             maxLength={FIELD_LIMITS.pincode}
             autoComplete="postal-code"
           />
-          <TextField label="Nearby landmark (optional)" {...detailField('visitLandmark')} maxLength={FIELD_LIMITS.landmark} />
+          <TextField label={t('booking.landmark')} {...detailField('visitLandmark')} maxLength={FIELD_LIMITS.landmark} />
           <LocationPanel
             location={draft.location}
             capturing={locating}
@@ -238,7 +238,7 @@ export function BookAppointmentScreen({ navigation }) {
           />
         </Section>
       ) : lab ? (
-        <Section title="4. Visit the lab">
+        <Section title={t('booking.step4Lab')}>
           <AppText variant="bodyStrong" color="accent">
             {lab.labName}
           </AppText>
@@ -248,12 +248,12 @@ export function BookAppointmentScreen({ navigation }) {
           <AppText variant="small" color="textSecondary">
             {lab.openingHours}
           </AppText>
-          <Button title="Directions" icon={Navigation} variant="secondary" compact onPress={() => openExternal(labDirectionsUrl(lab))} />
+          <Button title={t('common.directions')} icon={Navigation} variant="secondary" compact onPress={() => openExternal(labDirectionsUrl(lab))} />
         </Section>
       ) : null}
 
       <Card>
-        <AppText variant="subheading">Your tests</AppText>
+        <AppText variant="subheading">{t('booking.yourTests')}</AppText>
         {available.map(test => (
           <AppText key={test.id} variant="small" color="textStrong">
             • {test.testName}
@@ -265,7 +265,7 @@ export function BookAppointmentScreen({ navigation }) {
       {unavailableIds.length > 0 ? <InlineAlert tone="warning" message={BOOKING_MESSAGES.unavailableTests} /> : null}
       {submitError ? <InlineAlert tone="error" message={submitError} /> : null}
 
-      <Button title={submitting ? 'Booking…' : 'Book appointment'} icon={CalendarCheck} loading={submitting} onPress={submit} />
+      <Button title={submitting ? 'Booking…' : t('booking.bookAppointment')} icon={CalendarCheck} loading={submitting} onPress={submit} />
     </Screen>
   );
 }

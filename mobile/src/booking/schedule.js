@@ -1,10 +1,9 @@
 // Dates and slot times, worked out in Indian time (IST) exactly like the backend
 // (backend/controllers/bookingController.ts), so the app never offers a slot the server will refuse.
 // The server checks everything again; these rules only keep the screen honest.
+import { monthName, weekdayName } from '../i18n/dates';
 
 export const IST_OFFSET_MINUTES = 5.5 * 60;
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const pad = value => String(value).padStart(2, '0');
 
@@ -33,9 +32,9 @@ export function addDays(date, days) {
 export function describeDate(date) {
   const parsed = new Date(`${date}T00:00:00Z`);
   return {
-    weekday: WEEKDAYS[parsed.getUTCDay()],
+    weekday: weekdayName(parsed.getUTCDay()),
     day: parsed.getUTCDate(),
-    month: MONTHS[parsed.getUTCMonth()],
+    month: monthName(parsed.getUTCMonth()),
     year: parsed.getUTCFullYear(),
   };
 }

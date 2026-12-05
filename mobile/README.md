@@ -93,6 +93,7 @@ Automated integration checks always keep outgoing email disabled.
 | `EXPO_PUBLIC_API_URL` | Backend address without `/api`. Release builds must use `https://`. |
 | `EXPO_PUBLIC_STAFF_GATE_CODE` | Code for the hidden staff entrance (three quick taps on the lab name). Not security: it can be read from the app. |
 | `EXPO_PUBLIC_LOG_LEVEL` | `debug`, `info`, `warn`, `error` or `silent`. Default: `debug` while developing, `warn` in release builds. |
+| `EXPO_PUBLIC_GOOGLE_SIGNIN_WEB_CLIENT_ID` | The website's Google OAuth **Web** client ID (same value as `VITE_GOOGLE_SIGNIN_CLIENT_ID`). Public, not a secret. Empty hides the Google button. See [Google sign-in](#google-sign-in). |
 
 Everything in `.env` is built into the app. Never put passwords, keys or other secrets there.
 
@@ -133,6 +134,27 @@ npx eas-cli@latest build --platform android --profile production
 ```
 
 Builds stop early with a clear message if `EXPO_PUBLIC_API_URL` or `EXPO_PUBLIC_STAFF_GATE_CODE` is missing.
+
+## Google sign-in
+
+The app asks Android for a Google account, sends only Google's ID token to `POST /api/auth/google`, and the
+backend checks it and answers with the app's own session. The steps match the website: a new patient adds a
+mobile number; an email that already has an account confirms its password once. Staff accounts are refused.
+
+It needs the native module, so it works in EAS builds (`preview`, `production`) and **not in Expo Go**, where
+the button is hidden.
+
+1. Google Cloud Console → Credentials → create an **Android** OAuth client for each package you install, with the
+   SHA-1 of the certificate that signs it (`npx eas-cli@latest credentials -p android` shows it):
+   `com.yadavhealth.diagnostics.preview` and `com.yadavhealth.diagnostics`. Once the app is on Google Play, add
+   the **App signing key** SHA-1 too (Play Console → Test and release → App integrity). Google only uses these
+   clients to check the app; the app never uses their IDs.
+2. Give the app the website's **Web** client ID in each EAS environment:
+   `npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_GOOGLE_SIGNIN_WEB_CLIENT_ID --value YOUR_WEB_CLIENT_ID --visibility plaintext`
+   and the same with `--environment production`.
+3. The backend's `GOOGLE_SIGNIN_CLIENT_IDS` must contain that Web client ID (it already does for the website).
+
+"Google sign-in failed" with `code: '10'` (DEVELOPER_ERROR) in the log means step 1 is missing or has the wrong SHA-1.
 Local native builds (`npx expo run:android`) may fail because this folder's path contains spaces; use EAS Build.
 
 ## Folders

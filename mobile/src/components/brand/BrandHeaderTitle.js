@@ -9,6 +9,7 @@ import { colors, spacing } from '../../theme';
 import { logger } from '../../utils/logger';
 import { StaffGateModal } from './StaffGateModal';
 import { Wordmark } from './Wordmark';
+import { translate } from '../../i18n';
 
 // The header brand, as on the website: pulse icon plus "Yadav Diagnostics".
 // With staffGate, three quick taps open the staff entrance, exactly like tapping the website's logo.
@@ -20,7 +21,7 @@ export function BrandHeaderTitle({ staffGate = false }) {
   const openStaffSignIn = useCallback(() => {
     setAskingCode(false);
     if (isSignedIn) {
-      Alert.alert('Staff sign in', 'Please sign out of your patient account first.');
+      Alert.alert(translate('auth.staffTitle'), translate('auth.staffSignOutFirst'));
       return;
     }
     navigation.navigate('StaffLogin');

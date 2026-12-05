@@ -1,14 +1,16 @@
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { colors, fontFamily, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
+import { colors, fontFamily, marathiStyle, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
 import { AppText } from './AppText';
+import { useTranslation } from '../../i18n';
 
 /**
  * A labelled text input with an error message. `secure` adds a show/hide button for passwords.
  * React 19 passes `ref` as a normal prop, so other fields can move focus here.
  */
 export function TextField({ ref, label, error, hint, secure = false, multiline = false, style, onFocus, onBlur, ...inputProps }) {
+  const { t, i18n } = useTranslation();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
 
@@ -28,7 +30,7 @@ export function TextField({ ref, label, error, hint, secure = false, multiline =
         <TextInput
           {...inputProps}
           ref={ref}
-          style={[styles.input, multiline && styles.multilineInput]}
+          style={[styles.input, multiline && styles.multilineInput, i18n.language === 'mr' && marathiStyle(styles.input)]}
           placeholderTextColor={colors.placeholder}
           selectionColor={colors.accent}
           cursorColor={colors.accent}
@@ -49,7 +51,7 @@ export function TextField({ ref, label, error, hint, secure = false, multiline =
           <Pressable
             onPress={() => setHidden(value => !value)}
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            accessibilityLabel={hidden ? t('feedback.showPassword') : t('feedback.hidePassword')}
             hitSlop={8}
             style={styles.toggle}
           >

@@ -4,17 +4,19 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { VISIT_TYPE_LABELS } from '../../booking/bookingStatus';
 import { colors, fontFamily, radius, spacing } from '../../theme';
 import { formatDate, formatRupees } from '../../utils/format';
+import { useTranslation } from '../../i18n';
 import { AppText } from '../ui/AppText';
 import { StatusBadge } from './StatusBadge';
 
 // One booking in the list: when, where, which tests, the amount and the lab's latest status
 export const BookingCard = memo(function BookingCard({ booking, onOpen }) {
+  const { t } = useTranslation();
   const VisitIcon = booking.visitType === 'lab_visit' ? Building2 : House;
   return (
     <Pressable
       onPress={() => onOpen(booking)}
       accessibilityRole="button"
-      accessibilityLabel={`Booking on ${formatDate(booking.appointmentDate)}, ${booking.appointmentTime}. Open details`}
+      accessibilityLabel={t('bookings.cardLabel', { date: formatDate(booking.appointmentDate), time: booking.appointmentTime })}
       android_ripple={{ color: colors.ripple }}
       style={styles.card}
     >
@@ -40,7 +42,7 @@ export const BookingCard = memo(function BookingCard({ booking, onOpen }) {
       <View style={styles.bottomRow}>
         {booking.offerName ? (
           <AppText variant="small" color="warningText" style={styles.flex} numberOfLines={1}>
-            {booking.offerName} applied
+            {t('bookings.applied', { offer: booking.offerName })}
           </AppText>
         ) : (
           <View style={styles.flex} />

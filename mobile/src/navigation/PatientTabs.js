@@ -7,7 +7,8 @@ import { BookingsScreen } from '../screens/patient/BookingsScreen';
 import { HomeScreen } from '../screens/patient/HomeScreen';
 import { ReportsScreen } from '../screens/patient/ReportsScreen';
 import { TestsScreen } from '../screens/patient/TestsScreen';
-import { TAB_BACK_BEHAVIOR, tabIcon, tabScreenOptions } from './screenOptions';
+import { languageScreenOptions, TAB_BACK_BEHAVIOR, tabIcon, tabScreenOptions } from './screenOptions';
+import { useTranslation } from '../i18n';
 
 const Tab = createBottomTabNavigator();
 
@@ -17,13 +18,14 @@ const headerTitle = () => <BrandHeaderTitle staffGate />;
 const headerRight = () => <CartButton />;
 
 export function PatientTabs() {
+  const { t, i18n } = useTranslation();
   return (
-    <Tab.Navigator backBehavior={TAB_BACK_BEHAVIOR} screenOptions={{ ...tabScreenOptions, headerTitle, headerRight }}>
-      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: tabIcon(House) }} />
-      <Tab.Screen name="Tests" component={TestsScreen} options={{ tabBarIcon: tabIcon(FlaskConical) }} />
-      <Tab.Screen name="Bookings" component={BookingsScreen} options={{ tabBarIcon: tabIcon(CalendarDays) }} />
-      <Tab.Screen name="Reports" component={ReportsScreen} options={{ tabBarIcon: tabIcon(FileText) }} />
-      <Tab.Screen name="Account" component={AccountScreen} options={{ tabBarIcon: tabIcon(CircleUser) }} />
+    <Tab.Navigator backBehavior={TAB_BACK_BEHAVIOR} screenOptions={{ ...tabScreenOptions, ...languageScreenOptions(i18n.language, { tabs: true }), headerTitle, headerRight }}>
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: t('nav.home'), tabBarIcon: tabIcon(House) }} />
+      <Tab.Screen name="Tests" component={TestsScreen} options={{ title: t('nav.tests'), tabBarIcon: tabIcon(FlaskConical) }} />
+      <Tab.Screen name="Bookings" component={BookingsScreen} options={{ title: t('nav.bookings'), tabBarIcon: tabIcon(CalendarDays) }} />
+      <Tab.Screen name="Reports" component={ReportsScreen} options={{ title: t('nav.reports'), tabBarIcon: tabIcon(FileText) }} />
+      <Tab.Screen name="Account" component={AccountScreen} options={{ title: t('nav.account'), tabBarIcon: tabIcon(CircleUser) }} />
     </Tab.Navigator>
   );
 }

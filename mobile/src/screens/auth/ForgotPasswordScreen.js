@@ -6,10 +6,13 @@ import { Screen } from '../../components/ui/Screen';
 import { TextField } from '../../components/ui/TextField';
 import { forgotPasswordSchema, validate } from '../../validation/auth';
 import { AuthIntro } from './AuthIntro';
+import { useTranslation } from '../../i18n';
 
 // Asks the backend to email a reset link. The link opens the website, where the new password is set.
-export function ForgotPasswordScreen({ navigation }) {
-  const [email, setEmail] = useState('');
+export function ForgotPasswordScreen({ navigation, route }) {
+  const { t, i18n } = useTranslation();
+  // The Google "connect your account" step opens this screen with the account's email filled in
+  const [email, setEmail] = useState(route?.params?.email ?? '');
   const [error, setError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [sentMessage, setSentMessage] = useState(null);
@@ -55,18 +58,18 @@ export function ForgotPasswordScreen({ navigation }) {
 
   return (
     <Screen scroll keyboard>
-      <AuthIntro title="Reset your password" subtitle="Enter the email address of your account and we will send you a reset link." />
+      <AuthIntro title={t('auth.resetTitle')} subtitle={t('auth.resetText')} />
 
       {sentMessage ? (
         <>
-          <InlineAlert tone="success" title="Check your email" message={sentMessage} />
-          <InlineAlert tone="info" message="Open the link in the email to choose a new password, then come back and sign in." />
-          <Button title="Back to sign in" onPress={() => navigation.goBack()} />
+          <InlineAlert tone="success" title={t('auth.checkEmail')} message={i18n.language === 'en' ? sentMessage : t('auth.forgotSent')} />
+          <InlineAlert tone="info" message={t('auth.openLink')} />
+          <Button title={t('auth.backToSignIn')} onPress={() => navigation.goBack()} />
         </>
       ) : (
         <>
           <TextField
-            label="Email address"
+            label={t('common.emailAddress')}
             value={email}
             onChangeText={value => { setEmail(value); setRetryAt(0); setRemaining(0); setFormError(null); }}
             error={error}
@@ -79,7 +82,7 @@ export function ForgotPasswordScreen({ navigation }) {
             onSubmitEditing={submit}
           />
           {formError ? <InlineAlert tone="error" message={formError} /> : null}
-          <Button title={remaining > 0 ? `Try again in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : 'Send reset link'} onPress={submit} loading={submitting} disabled={remaining > 0} />
+          <Button title={remaining > 0 ? t('auth.tryAgainIn', { time: `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` }) : t('auth.sendLink')} onPress={submit} loading={submitting} disabled={remaining > 0} />
         </>
       )}
     </Screen>

@@ -15,8 +15,10 @@ import { Screen } from '../../components/ui/Screen';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useReportActions } from '../../reports/useReportActions';
 import { colors, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 function ReportList() {
+  const { t } = useTranslation();
   const isFocused = useIsFocused();
   const reports = useMyReports({ subscribed: isFocused });
   // Only to show which booking each report belongs to; already cached when the patient saw My Bookings
@@ -40,8 +42,8 @@ function ReportList() {
     [bookingsById, actions]
   );
 
-  if (reports.isPending) return <LoadingState message="Loading your reports…" />;
-  if (reports.isError && !reports.data) return <ErrorState title="Reports unavailable" error={reports.error} onRetry={refetch} />;
+  if (reports.isPending) return <LoadingState message={t('reports.loading')} />;
+  if (reports.isError && !reports.data) return <ErrorState title={t('reports.unavailable')} error={reports.error} onRetry={refetch} />;
 
   return (
     <FlatList
@@ -50,9 +52,9 @@ function ReportList() {
       renderItem={renderItem}
       ListHeaderComponent={
         <View style={styles.header}>
-          <AppText variant="title">Your Health Reports</AppText>
+          <AppText variant="title">{t('reports.title')}</AppText>
           <AppText variant="small" color="textSecondary">
-            {"Reports open in your phone's PDF or image viewer. Use Save to keep a copy in a folder you choose."}
+            {t('reports.hint')}
           </AppText>
         </View>
       }
@@ -60,10 +62,10 @@ function ReportList() {
         <View style={styles.empty}>
           <FileText color={colors.textMuted} size={36} />
           <AppText variant="heading" align="center">
-            No Bio-Reports Published
+            {t('reports.emptyTitle')}
           </AppText>
           <AppText variant="body" color="textSecondary" align="center">
-            When our clinical pathologists compile and digitize your specimens, files will appear here.
+            {t('reports.emptyText')}
           </AppText>
         </View>
       }
@@ -75,13 +77,14 @@ function ReportList() {
 
 // The website's "My Bio-Reports"
 export function ReportsScreen() {
+  const { t } = useTranslation();
   const { isSignedIn } = useAuth();
   return (
     <Screen padded={false} edges={[]}>
       {isSignedIn ? (
         <ReportList />
       ) : (
-        <SignInPrompt icon={FileText} title="My reports" description="Sign in to see the lab reports for your tests." />
+        <SignInPrompt icon={FileText} title={t('reports.myReports')} description={t('reports.signInText')} />
       )}
     </Screen>
   );

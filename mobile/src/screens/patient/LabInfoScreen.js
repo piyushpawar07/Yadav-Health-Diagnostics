@@ -14,18 +14,20 @@ import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { labDirectionsUrl, labMapLink } from '../../maps/mapUrls';
 import { spacing } from '../../theme';
 import { callPhone, openExternal, sendEmail } from '../../utils/openExternal';
+import { useTranslation } from '../../i18n';
 
 // The website's "Our Laboratory Map & Coordinates": the lab's details as set by the admin, the
 // embedded Google map, and directions in the Google Maps app.
 export function LabInfoScreen() {
+  const { t } = useTranslation();
   const labInfo = useLabInfo();
   const { refreshing, onRefresh } = usePullToRefresh(labInfo.refetch);
 
-  if (labInfo.isPending) return <Screen><LoadingState message="Loading lab details…" /></Screen>;
+  if (labInfo.isPending) return <Screen><LoadingState message={t('common.loadingLab')} /></Screen>;
   if (labInfo.isError && !labInfo.data) {
     return (
       <Screen>
-        <ErrorState title="Lab details unavailable" error={labInfo.error} onRetry={labInfo.refetch} />
+        <ErrorState title={t('common.labUnavailable')} error={labInfo.error} onRetry={labInfo.refetch} />
       </Screen>
     );
   }
@@ -35,26 +37,26 @@ export function LabInfoScreen() {
     <Screen scroll refreshControl={<PullToRefresh refreshing={refreshing} onRefresh={onRefresh} />}>
       <Card style={styles.rows}>
         <AppText variant="overline" color="textMuted">
-          Official registered site
+          {t('lab.official')}
         </AppText>
         <AppText variant="title" color="accent">
           {lab.labName}
         </AppText>
-        <InfoRow icon={MapPin} label="Lab street address" value={lab.address} />
-        <Pressable onPress={() => callPhone(lab.phone)} accessibilityRole="link" accessibilityHint="Calls the lab">
-          <InfoRow icon={Phone} label="Patient support hotline" value={lab.phone} />
+        <InfoRow icon={MapPin} label={t('lab.streetAddress')} value={lab.address} />
+        <Pressable onPress={() => callPhone(lab.phone)} accessibilityRole="link" accessibilityHint={t('home.labPhoneHint')}>
+          <InfoRow icon={Phone} label={t('lab.hotline')} value={lab.phone} />
         </Pressable>
-        <Pressable onPress={() => sendEmail(lab.email)} accessibilityRole="link" accessibilityHint="Writes an email to the lab">
-          <InfoRow icon={Mail} label="Email" value={lab.email} />
+        <Pressable onPress={() => sendEmail(lab.email)} accessibilityRole="link" accessibilityHint={t('home.labEmailHint')}>
+          <InfoRow icon={Mail} label={t('common.email')} value={lab.email} />
         </Pressable>
-        <InfoRow icon={Clock} label="Operating hours" value={lab.openingHours} />
+        <InfoRow icon={Clock} label={t('lab.hours')} value={lab.openingHours} />
       </Card>
 
       <LabMapView labInfo={lab} />
 
-      <Button title="Get directions in Google Maps" icon={Navigation} onPress={() => openExternal(labDirectionsUrl(lab))} />
-      <Button title="Open the lab in Google Maps" icon={MapPin} variant="secondary" onPress={() => openExternal(labMapLink(lab))} />
-      <Button title="Call the lab" icon={Phone} variant="secondary" onPress={() => callPhone(lab.phone)} />
+      <Button title={t('lab.getDirections')} icon={Navigation} onPress={() => openExternal(labDirectionsUrl(lab))} />
+      <Button title={t('lab.openInMaps')} icon={MapPin} variant="secondary" onPress={() => openExternal(labMapLink(lab))} />
+      <Button title={t('common.callLab')} icon={Phone} variant="secondary" onPress={() => callPhone(lab.phone)} />
 
       <AppText variant="mono" color="textMuted" align="center">
         LAT: {lab.latitude.toFixed(4)} • LNG: {lab.longitude.toFixed(4)}

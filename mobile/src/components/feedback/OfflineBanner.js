@@ -3,9 +3,11 @@ import { WifiOff } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { colors, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 // Shown at the top of a screen while the phone has no network connection
 export function OfflineBanner() {
+  const { t } = useTranslation();
   const { isConnected } = useNetInfo();
   // isConnected is null while Android is still checking; only a definite "no" shows the banner
   if (isConnected !== false) return null;
@@ -14,7 +16,7 @@ export function OfflineBanner() {
     <View style={styles.banner} accessibilityRole="alert" accessibilityLiveRegion="polite">
       <WifiOff color={colors.warningText} size={16} />
       <AppText variant="small" color="warningText">
-        You are offline. Some information may be out of date.
+        {t('feedback.offline')}
       </AppText>
     </View>
   );

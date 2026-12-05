@@ -8,10 +8,12 @@ import { AppInfo } from '../../components/ui/AppInfo';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { ProfileCard } from '../../components/ui/ProfileCard';
 import { Screen } from '../../components/ui/Screen';
 import { useConfirmSignOut } from '../../hooks/useConfirmSignOut';
 import { colors, MIN_TOUCH_SIZE, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 function LinkRow({ icon: Icon, label, onPress }) {
   return (
@@ -26,18 +28,20 @@ function LinkRow({ icon: Icon, label, onPress }) {
 }
 
 function Links() {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { count } = useCart();
   return (
     <Card style={styles.links}>
-      <LinkRow icon={ShoppingCart} label={count ? `Your cart (${count})` : 'Your cart'} onPress={() => navigation.navigate('Cart')} />
-      <LinkRow icon={Building2} label="Lab address & contact" onPress={() => navigation.navigate('LabInfo')} />
+      <LinkRow icon={ShoppingCart} label={count ? t('cart.yourCartCount', { count }) : t('common.yourCart')} onPress={() => navigation.navigate('Cart')} />
+      <LinkRow icon={Building2} label={t('common.labAddressContact')} onPress={() => navigation.navigate('LabInfo')} />
     </Card>
   );
 }
 
 // Visitors see sign in and register; patients see their details and can sign out
 export function AccountScreen() {
+  const { t } = useTranslation();
   const { user, isSignedIn } = useAuth();
   const confirmSignOut = useConfirmSignOut();
 
@@ -46,10 +50,11 @@ export function AccountScreen() {
       <Screen scroll>
         <SignInPrompt
           icon={CircleUser}
-          title="Your account"
-          description="Sign in or create an account to book tests, track bookings and get your reports."
+          title={t('account.title')}
+          description={t('account.signInText')}
         />
         <Links />
+        <LanguageSwitcher />
         <AppInfo />
       </Screen>
     );
@@ -57,9 +62,10 @@ export function AccountScreen() {
 
   return (
     <Screen scroll>
-      <ProfileCard user={user} roleLabel="Patient" />
+      <ProfileCard user={user} roleLabel={t('common.patient')} />
       <Links />
-      <Button title="Sign out" variant="danger" icon={LogOut} onPress={confirmSignOut} />
+      <LanguageSwitcher />
+      <Button title={t('common.signOut')} variant="danger" icon={LogOut} onPress={confirmSignOut} />
       <AppInfo />
     </Screen>
   );

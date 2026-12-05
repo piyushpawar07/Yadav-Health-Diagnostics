@@ -8,21 +8,23 @@ import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
+import { useTranslation } from '../../i18n';
 
 const GOAL_ICONS = { energy: Zap, heart: Heart, diabetes: Activity, immunity: ShieldCheck };
 
 // The website's "Interactive Clinical Wellness Guide". The recommended tests are real catalogue tests
 // with their live prices, instead of the website's fixed list (see catalog/healthGoals.js).
 export function WellnessGuide({ tests, isInCart, onAdd, onOpenTest, onSearch }) {
+  const { t } = useTranslation();
   const [goalId, setGoalId] = useState(HEALTH_GOALS[0].id);
   const goal = HEALTH_GOALS.find(item => item.id === goalId);
   const recommended = useMemo(() => recommendedTests(goal, tests), [goal, tests]);
 
   return (
     <Card>
-      <AppText variant="heading">Interactive Clinical Wellness Guide</AppText>
+      <AppText variant="heading">{t('home.guideTitle')}</AppText>
       <AppText variant="small" color="textSecondary">
-        Select a core biological focus to discover recommended diagnostics and preventive expert insights
+        {t('home.guideSubtitle')}
       </AppText>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -53,14 +55,14 @@ export function WellnessGuide({ tests, isInCart, onAdd, onOpenTest, onSearch }) 
       </View>
 
       <AppText variant="overline" color="textMuted">
-        Recommended from our catalogue
+        {t('home.recommended')}
       </AppText>
       {recommended.length > 0 ? (
         recommended.map(test => {
           const added = isInCart(test.id);
           return (
             <View key={test.id} style={styles.testRow}>
-              <Pressable onPress={() => onOpenTest(test)} style={styles.flex} accessibilityRole="button" accessibilityLabel={`${test.testName}. Open details`}>
+              <Pressable onPress={() => onOpenTest(test)} style={styles.flex} accessibilityRole="button" accessibilityLabel={t('home.openDetails', { name: test.testName })}>
                 <AppText variant="bodyStrong" numberOfLines={2}>
                   {test.testName}
                 </AppText>
@@ -70,7 +72,7 @@ export function WellnessGuide({ tests, isInCart, onAdd, onOpenTest, onSearch }) 
                 onPress={() => onAdd(test)}
                 disabled={added}
                 accessibilityRole="button"
-                accessibilityLabel={added ? `${test.testName} is in your cart` : `Add ${test.testName} to cart`}
+                accessibilityLabel={added ? t('home.inCart', { name: test.testName }) : t('home.addToCart', { name: test.testName })}
                 accessibilityState={{ disabled: added }}
                 hitSlop={8}
                 style={[styles.addButton, added && styles.added]}
@@ -82,7 +84,7 @@ export function WellnessGuide({ tests, isInCart, onAdd, onOpenTest, onSearch }) 
         })
       ) : (
         <AppText variant="small" color="textMuted">
-          No matching tests in the catalogue right now. Try a search below.
+          {t('home.noMatches')}
         </AppText>
       )}
 
@@ -90,7 +92,7 @@ export function WellnessGuide({ tests, isInCart, onAdd, onOpenTest, onSearch }) 
         {goal.searches.map(search => (
           <Button key={search.query} title={search.label} icon={Search} variant="secondary" compact onPress={() => onSearch(search.query)} />
         ))}
-        <Button title="Browse full test index & pricing" icon={ChevronRight} variant="ghost" compact onPress={() => onSearch('')} />
+        <Button title={t('home.browseIndex')} icon={ChevronRight} variant="ghost" compact onPress={() => onSearch('')} />
       </View>
     </Card>
   );

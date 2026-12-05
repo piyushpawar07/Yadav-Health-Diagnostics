@@ -5,27 +5,33 @@ import { AppInfo } from '../../components/ui/AppInfo';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { ProfileCard } from '../../components/ui/ProfileCard';
 import { Screen } from '../../components/ui/Screen';
 import { useConfirmSignOut } from '../../hooks/useConfirmSignOut';
+import { translatedMap, useTranslation } from '../../i18n';
 import { colors, MIN_TOUCH_SIZE, spacing } from '../../theme';
 
+const LABELS = translatedMap({ AdminLabSettings: 'admin.more.labSettings', AdminPatients: 'admin.more.patients' });
 const LINKS = [
-  { route: 'AdminLabSettings', label: 'Lab settings', icon: Building2 },
-  { route: 'AdminPatients', label: 'Patients', icon: Users },
+  { route: 'AdminLabSettings', icon: Building2 },
+  { route: 'AdminPatients', icon: Users },
 ];
 
 // The rest of the admin dashboard, the signed-in admin's details, and sign out
 export function AdminMoreScreen({ navigation }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const confirmSignOut = useConfirmSignOut();
 
   return (
     <Screen scroll>
-      <ProfileCard user={user} roleLabel="Lab administrator" />
+      <ProfileCard user={user} roleLabel={t('admin.more.role')} />
 
       <Card style={styles.list}>
-        {LINKS.map(({ route, label, icon: Icon }) => (
+        {LINKS.map(({ route, icon: Icon }) => {
+          const label = LABELS[route];
+          return (
           <Pressable
             key={route}
             onPress={() => navigation.navigate(route)}
@@ -40,10 +46,13 @@ export function AdminMoreScreen({ navigation }) {
             </AppText>
             <ChevronRight color={colors.textMuted} size={20} />
           </Pressable>
-        ))}
+          );
+        })}
       </Card>
 
-      <Button title="Sign out" variant="danger" icon={LogOut} onPress={confirmSignOut} />
+      <LanguageSwitcher />
+
+      <Button title={t('common.signOut')} variant="danger" icon={LogOut} onPress={confirmSignOut} />
       <AppInfo />
     </Screen>
   );

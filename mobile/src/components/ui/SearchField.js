@@ -1,9 +1,12 @@
 import { Search, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { colors, fontFamily, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
+import { colors, fontFamily, marathiStyle, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 // A search box with a clear button
-export function SearchField({ ref, value, onChangeText, placeholder, accessibilityLabel = 'Search', ...inputProps }) {
+export function SearchField({ ref, value, onChangeText, placeholder, accessibilityLabel, ...inputProps }) {
+  const { t, i18n } = useTranslation();
+  accessibilityLabel ??= placeholder;
   return (
     <View style={styles.box}>
       <Search color={colors.textMuted} size={18} />
@@ -19,10 +22,10 @@ export function SearchField({ ref, value, onChangeText, placeholder, accessibili
         accessibilityLabel={accessibilityLabel}
         autoCorrect={false}
         returnKeyType="search"
-        style={styles.input}
+        style={[styles.input, i18n.language === 'mr' && marathiStyle(styles.input)]}
       />
       {value ? (
-        <Pressable onPress={() => onChangeText('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
+        <Pressable onPress={() => onChangeText('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('feedback.clearSearch')}>
           <X color={colors.textSecondary} size={18} />
         </Pressable>
       ) : null}

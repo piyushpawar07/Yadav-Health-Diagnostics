@@ -3,17 +3,19 @@ import { ShoppingCart } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useCart } from '../../cart/CartProvider';
 import { colors, fontFamily, MIN_TOUCH_SIZE, radius } from '../../theme';
+import { useTranslation } from '../../i18n';
 import { AppText } from '../ui/AppText';
 
 // The cart in the header, with the number of tests in it
 export function CartButton() {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { count } = useCart();
   return (
     <Pressable
       onPress={() => navigation.navigate('Cart')}
       accessibilityRole="button"
-      accessibilityLabel={count ? `Cart, ${count} ${count === 1 ? 'test' : 'tests'}` : 'Cart, empty'}
+      accessibilityLabel={count ? t('cart.button', { count }) : t('cart.buttonEmpty')}
       hitSlop={6}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
     >

@@ -7,9 +7,11 @@ import { ErrorState } from '../../components/feedback/ErrorState';
 import { LoadingState } from '../../components/feedback/LoadingState';
 import { Screen } from '../../components/ui/Screen';
 import { spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 // Shown at start-up while the saved session is checked with the server, or if that check fails
 export function BootScreen() {
+  const { t } = useTranslation();
   const { status, error, retryRestore, signOut } = useAuth();
 
   return (
@@ -20,13 +22,13 @@ export function BootScreen() {
       </View>
       {status === 'restoreFailed' ? (
         <ErrorState
-          title="Could not connect"
+          title={t('feedback.couldNotConnect')}
           error={error}
           onRetry={retryRestore}
-          secondaryAction={{ title: 'Sign out', icon: LogOut, onPress: signOut }}
+          secondaryAction={{ title: t('common.signOut'), icon: LogOut, onPress: signOut }}
         />
       ) : (
-        <LoadingState message="Connecting to Yadav Health Diagnostics…" />
+        <LoadingState message={t('feedback.connecting')} />
       )}
     </Screen>
   );

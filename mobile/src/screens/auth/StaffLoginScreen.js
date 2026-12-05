@@ -9,10 +9,12 @@ import { TextField } from '../../components/ui/TextField';
 import { colors, radius } from '../../theme';
 import { staffSignInSchema, validate } from '../../validation/auth';
 import { AuthIntro } from './AuthIntro';
+import { useTranslation } from '../../i18n';
 
 // Lab staff sign in. It sends portal "admin"; the backend refuses patient accounts here and admin
 // accounts on the patient screen, so this screen gives no extra access by itself.
 export function StaffLoginScreen({ navigation }) {
+  const { t } = useTranslation();
   const { signIn } = useAuth();
   const passwordRef = useRef(null);
   const [identifier, setIdentifier] = useState('');
@@ -40,8 +42,8 @@ export function StaffLoginScreen({ navigation }) {
   return (
     <Screen scroll keyboard>
       <AuthIntro
-        title="Staff sign in"
-        subtitle="For Yadav Health Diagnostics lab staff only."
+        title={t('auth.staffTitle')}
+        subtitle={t('auth.staffText')}
         icon={
           <View style={styles.icon}>
             <ShieldCheck color={colors.accent} size={28} />
@@ -50,7 +52,7 @@ export function StaffLoginScreen({ navigation }) {
       />
 
       <TextField
-        label="Staff email"
+        label={t('auth.staffEmail')}
         value={identifier}
         onChangeText={setIdentifier}
         error={errors.identifier}
@@ -64,7 +66,7 @@ export function StaffLoginScreen({ navigation }) {
       />
       <TextField
         ref={passwordRef}
-        label="Password"
+        label={t('common.password')}
         value={password}
         onChangeText={setPassword}
         error={errors.password}
@@ -76,7 +78,7 @@ export function StaffLoginScreen({ navigation }) {
       />
 
       <Button
-        title="Forgot password?"
+        title={t('common.forgotPassword')}
         variant="ghost"
         onPress={() => navigation.navigate('ForgotPassword')}
         style={styles.forgot}
@@ -85,7 +87,7 @@ export function StaffLoginScreen({ navigation }) {
 
       {formError ? <InlineAlert tone="error" message={formError} /> : null}
 
-      <Button title="Sign in as staff" onPress={submit} loading={submitting} />
+      <Button title={t('auth.staffSubmit')} onPress={submit} loading={submitting} />
     </Screen>
   );
 }

@@ -1,10 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 // Marks a section that is part of the navigation now but will be built in a later phase.
 // It never shows sample data, so nothing on screen can be mistaken for real information.
 export function FeaturePlaceholder({ icon: Icon, title, description, children }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.box}>
       {Icon ? (
@@ -20,7 +22,7 @@ export function FeaturePlaceholder({ icon: Icon, title, description, children })
       </AppText>
       <View style={styles.badge}>
         <AppText variant="overline" color="accent">
-          Coming in the next phase
+          {t('feedback.nextPhase')}
         </AppText>
       </View>
       {children}

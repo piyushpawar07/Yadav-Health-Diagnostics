@@ -5,20 +5,22 @@ import { useCartDetails } from '../../cart/useCartDetails';
 import { colors, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
 import { formatRupees } from '../../utils/format';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 // A bar under the test list while the cart has tests in it
 export function CartBar() {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { cart, totals } = useCartDetails();
   if (cart.count === 0) return null;
 
-  const label = `${cart.count} ${cart.count === 1 ? 'test' : 'tests'} · ${formatRupees(totals.total)}`;
+  const label = t('cart.summary', { count: cart.count, total: formatRupees(totals.total) });
   return (
     <View style={styles.wrapper}>
       <Pressable
         onPress={() => navigation.navigate('Cart')}
         accessibilityRole="button"
-        accessibilityLabel={`${label}. View cart`}
+        accessibilityLabel={t('cart.viewCartLabel', { label })}
         android_ripple={{ color: colors.ripple }}
         style={styles.bar}
       >
@@ -27,7 +29,7 @@ export function CartBar() {
           {label}
         </AppText>
         <AppText variant="button" style={styles.text}>
-          View cart
+          {t('common.viewCart')}
         </AppText>
       </Pressable>
     </View>

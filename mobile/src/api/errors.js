@@ -1,13 +1,22 @@
 // Turns every failed request into one ApiError shape with a message that is safe to show the user.
 import { isCancel } from 'axios';
+import i18n, { translate, translatedMap } from '../i18n';
 
-export const ERROR_MESSAGES = {
-  network: 'Cannot reach the Yadav Health Diagnostics server. Check your internet connection and try again.',
-  timeout: 'The server took too long to respond. It may be starting up, so please try again in a moment.',
-  server: 'Something went wrong on our side. Please try again shortly.',
-  invalidResponse: 'The server sent an unexpected reply. Please try again later.',
-  unknown: 'Something went wrong. Please try again.',
-};
+export const ERROR_MESSAGES = translatedMap({
+  network: 'apiErrors.network',
+  timeout: 'apiErrors.timeout',
+  server: 'apiErrors.server',
+  invalidResponse: 'apiErrors.invalidResponse',
+  unknown: 'apiErrors.unknown',
+});
+
+// The backend's English texts are written for users, so English keeps them. In Marathi the error code is
+// translated with the website's wording; an unknown code falls back to the server's own text.
+function userMessage(body, serverMessage, status) {
+  const code = typeof body?.code === 'string' ? body.code : null;
+  if (code && i18n.language !== 'en' && i18n.exists(`errors.${code}`)) return translate(`errors.${code}`, body.params ?? {});
+  return serverMessage ?? translate('apiErrors.httpFailed', { status });
+}
 
 export class ApiError extends Error {
   /**
@@ -17,12 +26,13 @@ export class ApiError extends Error {
    * @param {number|null} [details.status] HTTP status, when the server answered
    * @param {string|null} [details.serverMessage] The backend's own "error" text, for logs
    */
-  constructor({ kind, message, status = null, serverMessage = null, retryAfterSeconds = null }) {
+  constructor({ kind, message, status = null, serverMessage = null, code = null, retryAfterSeconds = null }) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.serverMessage = serverMessage;
+    this.code = code; // the backend's error code, such as INVALID_CREDENTIALS, when it sends one
     this.retryAfterSeconds = retryAfterSeconds;
   }
 
@@ -39,18 +49,19 @@ export class ApiError extends Error {
 
 export function toApiError(error) {
   if (error instanceof ApiError) return error;
-  if (isCancel(error)) return new ApiError({ kind: 'cancelled', message: 'The request was cancelled.' });
+  if (isCancel(error)) return new ApiError({ kind: 'cancelled', message: translate('apiErrors.cancelled') });
 
   const status = error?.response?.status ?? null;
   if (status !== null) {
     const body = error.response.data;
     const serverMessage = body && typeof body.error === 'string' ? body.error : null;
+    const code = body && typeof body.code === 'string' ? body.code : null;
     // 5xx texts can contain technical details, so users get a general message instead
-    if (status >= 500) return new ApiError({ kind: 'http', status, serverMessage, message: ERROR_MESSAGES.server });
+    if (status >= 500) return new ApiError({ kind: 'http', status, serverMessage, code, message: ERROR_MESSAGES.server });
     // The backend's 4xx texts are written for users ("Invalid email/phone address or password combination.")
     const retryValue = Number(error.response.headers?.['retry-after'] ?? body?.retryAfterSeconds);
     const retryAfterSeconds = status === 429 && Number.isFinite(retryValue) && retryValue > 0 ? Math.ceil(retryValue) : null;
-    return new ApiError({ kind: 'http', status, serverMessage, retryAfterSeconds, message: serverMessage ?? `The request failed (error ${status}).` });
+    return new ApiError({ kind: 'http', status, serverMessage, code, retryAfterSeconds, message: userMessage(body, serverMessage, status) });
   }
 
   if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {

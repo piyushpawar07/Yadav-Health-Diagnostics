@@ -9,6 +9,7 @@ import { InlineAlert } from '../../components/ui/InlineAlert';
 import { Screen } from '../../components/ui/Screen';
 import { colors, fontFamily, spacing } from '../../theme';
 import { formatDate, formatRupees } from '../../utils/format';
+import { useTranslation } from '../../i18n';
 
 function Detail({ label, value }) {
   return (
@@ -25,6 +26,7 @@ function Detail({ label, value }) {
 
 // The website's "Your Slot Is Booked!" popup, using the booking exactly as the server saved it
 export function BookingConfirmedScreen({ route, navigation }) {
+  const { t } = useTranslation();
   const { booking, priceChanged } = route.params;
   const savings = bookingSavings(booking);
 
@@ -33,32 +35,32 @@ export function BookingConfirmedScreen({ route, navigation }) {
       <View style={styles.hero}>
         <CircleCheck color={colors.accent} size={56} />
         <AppText variant="title" align="center" accessibilityRole="header">
-          Your Slot Is Booked!
+          {t('confirmed.title')}
         </AppText>
         <AppText variant="body" color="textSecondary" align="center">
-          Our team will contact you if anything is needed.
+          {t('confirmed.subtitle')}
         </AppText>
       </View>
 
       {priceChanged ? (
         <InlineAlert
           tone="warning"
-          message="Prices changed while you were booking, for example because an offer ended. The total below is the price charged."
+          message={t('confirmed.priceChanged')}
         />
       ) : null}
 
       <Card>
-        <Detail label="Tests" value={booking.tests.map(test => test.testName).join(', ')} />
-        <Detail label="Date" value={formatDate(booking.appointmentDate)} />
-        <Detail label="Time" value={booking.appointmentTime} />
-        <Detail label="Visit" value={VISIT_TYPE_LABELS[booking.visitType]} />
+        <Detail label={t('common.tests')} value={booking.tests.map(test => test.testName).join(', ')} />
+        <Detail label={t('common.date')} value={formatDate(booking.appointmentDate)} />
+        <Detail label={t('common.time')} value={booking.appointmentTime} />
+        <Detail label={t('common.visit')} value={VISIT_TYPE_LABELS[booking.visitType]} />
         {booking.visitAddress ? (
-          <Detail label="Address" value={`${booking.visitAddress}, ${booking.visitArea} - ${booking.visitPincode}`} />
+          <Detail label={t('common.address')} value={`${booking.visitAddress}, ${booking.visitArea} - ${booking.visitPincode}`} />
         ) : null}
         {savings > 0 ? (
           <View style={styles.row}>
             <AppText variant="body" color="warningText">
-              {booking.offerName ?? 'Offer'} savings
+              {booking.offerName ?? 'Offer'} {t('confirmed.savings')}
             </AppText>
             <AppText style={styles.money} color="warningText">
               -{formatRupees(savings)}
@@ -66,18 +68,18 @@ export function BookingConfirmedScreen({ route, navigation }) {
           </View>
         ) : null}
         <View style={styles.row}>
-          <AppText variant="bodyStrong">Total</AppText>
+          <AppText variant="bodyStrong">{t('common.total')}</AppText>
           <AppText style={[styles.money, styles.total]} color="accent">
             {formatRupees(booking.totalAmount)}
           </AppText>
         </View>
         <AppText variant="mono" color="textMuted" selectable>
-          Booking ID: {booking.id}
+          {t('common.bookingId')} {booking.id}
         </AppText>
       </Card>
 
-      <Button title="View my bookings" icon={CalendarDays} onPress={() => navigation.goBack()} />
-      <Button title="Back to home" icon={House} variant="secondary" onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })} />
+      <Button title={t('confirmed.viewBookings')} icon={CalendarDays} onPress={() => navigation.goBack()} />
+      <Button title={t('confirmed.backHome')} icon={House} variant="secondary" onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })} />
     </Screen>
   );
 }

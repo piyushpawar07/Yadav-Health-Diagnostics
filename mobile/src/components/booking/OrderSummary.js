@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { colors, fontFamily, spacing } from '../../theme';
 import { formatRupees } from '../../utils/format';
 import { AppText } from '../ui/AppText';
+import { useTranslation } from '../../i18n';
 
 function Row({ label, value, tone, strong }) {
   return (
@@ -18,16 +19,17 @@ function Row({ label, value, tone, strong }) {
 
 // Subtotal, festival savings and total, from server prices (see cartTotals.js)
 export function OrderSummary({ totals, offerName }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.box}>
       {totals.savings > 0 ? (
         <>
-          <Row label="Tests" value={formatRupees(totals.subtotal)} />
-          <Row label={`${offerName ?? 'Festival offer'} savings`} value={`-${formatRupees(totals.savings)}`} tone="warningText" />
+          <Row label={t('common.tests')} value={formatRupees(totals.subtotal)} />
+          <Row label={t('booking.savingsLabel', { offer: offerName ?? t('booking.festivalOffer') })} value={`-${formatRupees(totals.savings)}`} tone="warningText" />
           <View style={styles.divider} />
         </>
       ) : null}
-      <Row label="Total to pay" value={formatRupees(totals.total)} strong />
+      <Row label={t('booking.totalToPay')} value={formatRupees(totals.total)} strong />
     </View>
   );
 }

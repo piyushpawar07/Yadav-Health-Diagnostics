@@ -6,9 +6,11 @@ import { formatDate, formatDateTime } from '../../utils/format';
 import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { useTranslation } from '../../i18n';
 
 // One report with its actions. busyAction names the action in progress for this report, if any.
 export const ReportCard = memo(function ReportCard({ report, booking, busyAction, onOpen, onSave, onShare }) {
+  const { t } = useTranslation();
   const busy = Boolean(busyAction);
   return (
     <Card>
@@ -18,10 +20,10 @@ export const ReportCard = memo(function ReportCard({ report, booking, busyAction
         </View>
         <View style={styles.texts}>
           <AppText variant="bodyStrong" numberOfLines={2}>
-            {report.reportFileName || 'Lab report'}
+            {report.reportFileName || t('common.labReport')}
           </AppText>
           <AppText variant="small" color="textSecondary">
-            Uploaded {formatDateTime(report.uploadedAt)}
+            {t('reports.uploadedLabel')} {formatDateTime(report.uploadedAt)}
           </AppText>
           {booking ? (
             <AppText variant="small" color="textMuted" numberOfLines={2}>
@@ -30,21 +32,21 @@ export const ReportCard = memo(function ReportCard({ report, booking, busyAction
           ) : null}
         </View>
       </View>
-      <Button title="Open report" icon={ExternalLink} loading={busyAction === 'open'} disabled={busy} onPress={() => onOpen(report)} />
+      <Button title={t('common.openReport')} icon={ExternalLink} loading={busyAction === 'open'} disabled={busy} onPress={() => onOpen(report)} />
       <View style={styles.row}>
         <Button
-          title="Save"
+          title={t('common.save')}
           icon={Download}
           variant="secondary"
           compact
           loading={busyAction === 'save'}
           disabled={busy}
           onPress={() => onSave(report)}
-          accessibilityHint="Saves the report file in a folder you choose"
+          accessibilityHint={t('reports.saveHint')}
           style={styles.flex}
         />
         <Button
-          title="Share"
+          title={t('common.share')}
           icon={Share2}
           variant="secondary"
           compact

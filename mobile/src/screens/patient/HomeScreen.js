@@ -18,10 +18,12 @@ import { Screen } from '../../components/ui/Screen';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { colors, MIN_TOUCH_SIZE, radius, spacing } from '../../theme';
 import { callPhone, sendEmail } from '../../utils/openExternal';
+import { useTranslation } from '../../i18n';
 
 // The website's home page: festival offer, welcome text with search, how home collection works,
 // the wellness guide and the lab's details. Everything shown comes live from the backend.
 export function HomeScreen({ navigation }) {
+  const { t } = useTranslation();
   const catalog = useCatalog();
   const labInfo = useLabInfo();
   const cart = useCart();
@@ -31,7 +33,7 @@ export function HomeScreen({ navigation }) {
   const { refreshing, onRefresh } = usePullToRefresh(refresh);
 
   // A nonce makes the Tests tab use this search even if it is the same text as last time
-  const searchTests = (query, focusSearch = false) => navigation.navigate('Tests', { query, focusSearch, nonce: Date.now() });
+  const searchTests = (query, focusSearch = false) => navigation.navigate(t('common.tests'), { query, focusSearch, nonce: Date.now() });
   const openTest = test => navigation.navigate('TestDetails', { testId: test.id });
   const offer = catalog.data?.activeOffer;
 
@@ -42,43 +44,42 @@ export function HomeScreen({ navigation }) {
       <View style={styles.hero}>
         <View style={styles.badge}>
           <AppText variant="overline" color="accent">
-            Pathology & Diagnosis Automation
+            {t('home.badge')}
           </AppText>
         </View>
         <AppText variant="display">
-          Accurate Health Tests.{'\n'}
+          {t('home.heroLine1')}{'\n'}
           <AppText variant="display" color="accent">
-            Delivered Instantly.
+            {t('home.heroLine2')}
           </AppText>
         </AppText>
         {/* Same wording as the website's home page */}
         <AppText variant="body" color="textSecondary">
-          Welcome to Yadav Health Diagnostics. Securely order blood tests, schedule home specimen sample draws, evaluate
-          accurate price indexes, and access your digital biomarker files anytime
+          {t('home.welcome')}
         </AppText>
         <Pressable
           onPress={() => searchTests('', true)}
           accessibilityRole="search"
-          accessibilityLabel="Search tests"
+          accessibilityLabel={t('home.searchTests')}
           style={({ pressed }) => [styles.searchLauncher, pressed && styles.pressed]}
         >
           <Search color={colors.textMuted} size={18} />
           <AppText variant="body" color="placeholder">
-            Search CBC, Lipid, Liver Panel...
+            {t('home.searchPlaceholder')}
           </AppText>
         </Pressable>
-        <Button title="Explore catalogue" icon={ArrowRight} onPress={() => searchTests('')} />
+        <Button title={t('home.exploreCatalogue')} icon={ArrowRight} onPress={() => searchTests('')} />
       </View>
 
       <HowItWorks />
 
       {catalog.isPending ? (
         <Card>
-          <LoadingState message="Loading tests…" fill={false} />
+          <LoadingState message={t('common.loadingTests')} fill={false} />
         </Card>
       ) : catalog.isError && !catalog.data ? (
         <Card>
-          <ErrorState title="Tests unavailable" error={catalog.error} onRetry={refetchCatalog} fill={false} />
+          <ErrorState title={t('common.testsUnavailable')} error={catalog.error} onRetry={refetchCatalog} fill={false} />
         </Card>
       ) : (
         <WellnessGuide
@@ -91,25 +92,25 @@ export function HomeScreen({ navigation }) {
       )}
 
       <Card>
-        <AppText variant="heading">Visit the lab</AppText>
+        <AppText variant="heading">{t('common.visitTheLab')}</AppText>
         {labInfo.isPending ? (
-          <LoadingState message="Loading lab details…" fill={false} />
+          <LoadingState message={t('common.loadingLab')} fill={false} />
         ) : labInfo.isError && !labInfo.data ? (
-          <ErrorState title="Lab details unavailable" error={labInfo.error} onRetry={refetchLab} fill={false} />
+          <ErrorState title={t('common.labUnavailable')} error={labInfo.error} onRetry={refetchLab} fill={false} />
         ) : (
           <View style={styles.rows}>
             <AppText variant="subheading" color="accent">
               {labInfo.data.labName}
             </AppText>
-            <InfoRow icon={MapPin} label="Address" value={labInfo.data.address} />
-            <InfoRow icon={Clock} label="Opening hours" value={labInfo.data.openingHours} />
-            <Pressable onPress={() => callPhone(labInfo.data.phone)} accessibilityRole="link" accessibilityHint="Calls the lab">
-              <InfoRow icon={Phone} label="Phone" value={labInfo.data.phone} />
+            <InfoRow icon={MapPin} label={t('common.address')} value={labInfo.data.address} />
+            <InfoRow icon={Clock} label={t('home.openingHours')} value={labInfo.data.openingHours} />
+            <Pressable onPress={() => callPhone(labInfo.data.phone)} accessibilityRole="link" accessibilityHint={t('home.labPhoneHint')}>
+              <InfoRow icon={Phone} label={t('common.phone')} value={labInfo.data.phone} />
             </Pressable>
-            <Pressable onPress={() => sendEmail(labInfo.data.email)} accessibilityRole="link" accessibilityHint="Writes an email to the lab">
-              <InfoRow icon={Mail} label="Email" value={labInfo.data.email} />
+            <Pressable onPress={() => sendEmail(labInfo.data.email)} accessibilityRole="link" accessibilityHint={t('home.labEmailHint')}>
+              <InfoRow icon={Mail} label={t('common.email')} value={labInfo.data.email} />
             </Pressable>
-            <Button title="Map & directions" icon={Navigation} variant="secondary" onPress={() => navigation.navigate('LabInfo')} />
+            <Button title={t('home.mapDirections')} icon={Navigation} variant="secondary" onPress={() => navigation.navigate('LabInfo')} />
           </View>
         )}
       </Card>

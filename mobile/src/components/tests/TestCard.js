@@ -7,22 +7,24 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { PriceTag } from './PriceTag';
+import { useTranslation } from '../../i18n';
 
 // One test in the catalogue, with the same details as the website's TestCard. Tapping the card opens
 // the full details; the button adds the test to the cart once.
 export const TestCard = memo(function TestCard({ test, inCart, onOpen, onAdd }) {
+  const { t } = useTranslation();
   return (
     <Card style={styles.card}>
       <Pressable
         onPress={() => onOpen(test)}
         accessibilityRole="button"
-        accessibilityLabel={`${test.testName}. Open details`}
+        accessibilityLabel={t('home.openDetails', { name: test.testName })}
         style={({ pressed }) => [styles.body, pressed && styles.pressed]}
       >
         <View style={styles.topRow}>
           {test.category ? <Badge label={test.category} /> : <View />}
           {test.reportTime ? (
-            <View style={styles.tat} accessible accessibilityLabel={`Report in ${test.reportTime}`}>
+            <View style={styles.tat} accessible accessibilityLabel={t('tests.reportIn', { time: test.reportTime })}>
               <Clock color={colors.textSecondary} size={14} />
               <AppText variant="mono" color="textSecondary">
                 {test.reportTime}
@@ -38,12 +40,12 @@ export const TestCard = memo(function TestCard({ test, inCart, onOpen, onAdd }) 
         ) : null}
         {test.sampleType ? (
           <AppText variant="small" color="textMuted" numberOfLines={1}>
-            Specimen: <AppText variant="small" color="textStrong">{test.sampleType}</AppText>
+            {t('tests.specimen')} <AppText variant="small" color="textStrong">{test.sampleType}</AppText>
           </AppText>
         ) : null}
         {test.preparationInstructions ? (
           <AppText variant="small" color="textMuted" numberOfLines={1}>
-            Preparation: <AppText variant="small" color="textStrong">{test.preparationInstructions}</AppText>
+            {t('tests.preparation')} <AppText variant="small" color="textStrong">{test.preparationInstructions}</AppText>
           </AppText>
         ) : null}
       </Pressable>
@@ -57,7 +59,7 @@ export const TestCard = memo(function TestCard({ test, inCart, onOpen, onAdd }) 
           disabled={inCart}
           compact
           onPress={() => onAdd(test)}
-          accessibilityHint={inCart ? undefined : `Adds ${test.testName} to your cart`}
+          accessibilityHint={inCart ? undefined : t('tests.addsToCart', { name: test.testName })}
         />
       </View>
     </Card>

@@ -12,19 +12,21 @@ import { Card } from '../../components/ui/Card';
 import { InfoRow } from '../../components/ui/InfoRow';
 import { Screen } from '../../components/ui/Screen';
 import { colors, spacing } from '../../theme';
+import { useTranslation } from '../../i18n';
 
 // The website's test details window: what the test is, the sample, when the report comes, how to
 // prepare, and the server's price. The test is read from the catalogue the app already has.
 export function TestDetailsScreen({ route, navigation }) {
+  const { t } = useTranslation();
   const { testId } = route.params;
   const catalog = useCatalog();
   const cart = useCart();
 
-  if (catalog.isPending) return <Screen><LoadingState message="Loading test…" /></Screen>;
+  if (catalog.isPending) return <Screen><LoadingState message={t('tests.loadingTest')} /></Screen>;
   if (catalog.isError && !catalog.data) {
     return (
       <Screen>
-        <ErrorState title="Test unavailable" error={catalog.error} onRetry={catalog.refetch} />
+        <ErrorState title={t('tests.testUnavailable')} error={catalog.error} onRetry={catalog.refetch} />
       </Screen>
     );
   }
@@ -34,9 +36,9 @@ export function TestDetailsScreen({ route, navigation }) {
     return (
       <Screen>
         <ErrorState
-          title="Test not available"
-          message="The lab no longer offers this test. Please choose another one."
-          secondaryAction={{ title: 'Browse tests', icon: FlaskConical, onPress: () => navigation.navigate('MainTabs', { screen: 'Tests' }) }}
+          title={t('tests.notOffered')}
+          message={t('tests.notOfferedText')}
+          secondaryAction={{ title: t('common.browseTests'), icon: FlaskConical, onPress: () => navigation.navigate('MainTabs', { screen: t('common.tests') }) }}
         />
       </Screen>
     );
@@ -58,19 +60,19 @@ export function TestDetailsScreen({ route, navigation }) {
       </Card>
 
       <Card style={styles.rows}>
-        <InfoRow icon={Droplet} label="Specimen source" value={test.sampleType || 'Not specified'} />
-        <InfoRow icon={Clock} label="Turnaround time (TAT)" value={test.reportTime || 'Not specified'} />
-        <InfoRow icon={ListChecks} label="Required preparation" value={test.preparationInstructions || 'None required.'} />
+        <InfoRow icon={Droplet} label={t('tests.specimenSource')} value={test.sampleType || t('common.notSpecified')} />
+        <InfoRow icon={Clock} label={t('tests.tat')} value={test.reportTime || t('common.notSpecified')} />
+        <InfoRow icon={ListChecks} label={t('tests.prep')} value={test.preparationInstructions || t('tests.prepNone')} />
       </Card>
 
       <Card>
         <AppText variant="overline" color="textMuted">
-          Procedure pricing
+          {t('tests.pricing')}
         </AppText>
         <PriceTag pricing={test.pricing} size="lg" />
         {offer && test.pricing.discountPercent > 0 ? (
           <AppText variant="small" color="warningText">
-            {offer.name} price
+            {offer.name} {t('tests.price')}
           </AppText>
         ) : null}
       </Card>
@@ -80,14 +82,14 @@ export function TestDetailsScreen({ route, navigation }) {
           <View style={styles.inCart}>
             <CircleCheck color={colors.accent} size={18} />
             <AppText variant="bodyStrong" color="accent">
-              This test is in your cart
+              {t('tests.inCart')}
             </AppText>
           </View>
-          <Button title="View cart" icon={ShoppingCart} onPress={() => navigation.navigate('Cart')} />
-          <Button title="Continue browsing" variant="secondary" onPress={() => navigation.goBack()} />
+          <Button title={t('common.viewCart')} icon={ShoppingCart} onPress={() => navigation.navigate('Cart')} />
+          <Button title={t('tests.continueBrowsing')} variant="secondary" onPress={() => navigation.goBack()} />
         </View>
       ) : (
-        <Button title="Add to cart" icon={ShoppingCart} onPress={() => cart.add(test.id)} />
+        <Button title={t('tests.addToCart')} icon={ShoppingCart} onPress={() => cart.add(test.id)} />
       )}
     </Screen>
   );

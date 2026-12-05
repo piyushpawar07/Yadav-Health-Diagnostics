@@ -5,6 +5,7 @@
 //
 // Why not Google's embedded map: Google refuses to show it unless it sits in a browser <iframe>, and in
 // Android's browser engine it stayed blank even inside one. Directions still open in Google Maps.
+import { translate } from '../i18n';
 import { colors } from '../theme/colors';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets.generated';
 
@@ -25,6 +26,8 @@ const PIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" 
  */
 function buildMapPage(position, { draggable, label }) {
   const start = scriptJson({ lat: Number(position.latitude), lng: Number(position.longitude) });
+  // Layer names follow the app language when the page is built; they are written as JSON, never as HTML
+  const layerNames = scriptJson({ satellite: translate('map.satellite'), street: translate('map.street') });
   return `<!doctype html>
 <html>
 <head>
@@ -58,7 +61,11 @@ html, body, #map { height: 100%; margin: 0; background: ${colors.background}; }
   ]).addTo(map);
   var street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
-  L.control.layers({ Satellite: satellite, Street: street }, null, { collapsed: false }).addTo(map);
+  var names = ${layerNames};
+  var layers = {};
+  layers[names.satellite] = satellite;
+  layers[names.street] = street;
+  L.control.layers(layers, null, { collapsed: false }).addTo(map);
 
   var icon = L.divIcon({ className: 'pin', html: ${scriptJson(PIN_SVG)}, iconSize: [36, 48], iconAnchor: [18, 47], tooltipAnchor: [16, -30] });
   var marker = L.marker([start.lat, start.lng], { draggable: draggable, autoPan: draggable, icon: icon }).addTo(map);
