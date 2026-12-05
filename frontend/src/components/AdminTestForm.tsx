@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BloodTest } from '../types';
 import { AlertCircle, X, Shield, Save } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 interface AdminTestFormProps {
   test?: BloodTest;
@@ -9,6 +10,7 @@ interface AdminTestFormProps {
 }
 
 export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormProps) {
+  const { t } = useTranslation();
   const [testName, setTestName] = useState('');
   const [category, setCategory] = useState('Biochemistry');
   const [description, setDescription] = useState('');
@@ -36,11 +38,11 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!testName.trim()) {
-      alert('Test name is required.');
+      alert(t('testForm.nameRequired'));
       return;
     }
     if (sellingPrice <= 0) {
-      alert('Selling price must be greater than zero.');
+      alert(t('testForm.priceRequired'));
       return;
     }
     onSave({
@@ -63,11 +65,12 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-emerald-400" />
             <h3 className="font-extrabold text-lg text-slate-100">
-              {test ? 'Modify Diagnostic Test Catalog Entry' : 'Publish New Diagnostic Test'}
+              {test ? t('testForm.editTitle') : t('testForm.newTitle')}
             </h3>
           </div>
           <button
             onClick={onCancel}
+            aria-label={t('common.close')}
             className="p-1 px-1.5 rounded-lg text-slate-400 hover:bg-slate-850 hover:text-slate-200"
           >
             <X className="h-5 w-5" />
@@ -76,13 +79,14 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5Packed">
-              Clinical Test Name
+            <p className="text-[11px] text-slate-500 mb-3">{t('testForm.contentNote')}</p>
+            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              {t('testForm.name')}
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Total Thyroid Profile (T3, T4, TSH)"
+              placeholder={t('testForm.namePlaceholder')}
               value={testName}
               onChange={(e) => setTestName(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 placeholder:text-slate-600"
@@ -92,7 +96,7 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Category Group
+                {t('testForm.category')}
               </label>
               <select
                 value={category}
@@ -109,7 +113,7 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Sample Specimen Type
+                {t('testForm.sampleType')}
               </label>
               <select
                 value={sampleType}
@@ -125,7 +129,7 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Lab Base cost (₹)
+                {t('testForm.baseCost')}
               </label>
               <input
                 type="number"
@@ -139,7 +143,7 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Patient Selling cost (₹)
+                {t('testForm.sellingCost')}
               </label>
               <input
                 type="number"
@@ -154,12 +158,12 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Turnaround Reporting Time
+              {t('testForm.reportTime')}
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. 12 Hours, 24 Hours, Same day"
+              placeholder={t('testForm.reportTimePlaceholder')}
               value={reportTime}
               onChange={(e) => setReportTime(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500/20"
@@ -168,12 +172,12 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Clinical Test Description
+              {t('testForm.description')}
             </label>
             <textarea
               required
               rows={3}
-              placeholder="Provide clinical symptoms, evaluation aspects and diagnosis relevance of this test..."
+              placeholder={t('testForm.descriptionPlaceholder')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 placeholder:text-slate-600"
@@ -182,11 +186,11 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
 
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Patient Preparation Instructions
+              {t('testForm.prep')}
             </label>
             <input
               type="text"
-              placeholder="e.g. 10 hours overnight fasting required, avoid thyroid medication on collection day."
+              placeholder={t('testForm.prepPlaceholder')}
               value={preparationInstructions}
               onChange={(e) => setPreparationInstructions(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 placeholder:text-slate-600"
@@ -202,7 +206,7 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
               className="h-4 w-4 bg-slate-950 border border-slate-850 text-emerald-500 rounded focus:ring-0 focus:ring-offset-0 cursor-pointer"
             />
             <label htmlFor="isActive" className="text-xs font-bold text-slate-350 select-none cursor-pointer">
-              Mark test active & display immediately in public directory
+              {t('testForm.active')}
             </label>
           </div>
 
@@ -212,13 +216,13 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
               onClick={onCancel}
               className="px-4 py-2 text-xs text-slate-400 bg-slate-950 hover:bg-slate-850 hover:text-slate-200 border border-slate-850 rounded-xl transition-all"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-xs text-slate-950 bg-emerald-500 hover:bg-emerald-400 font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-emerald-500/10 active:scale-95 transition-all"
             >
-              <Save className="h-3.5 w-3.5" /> Save Catalog Entry
+              <Save className="h-3.5 w-3.5" /> {t('testForm.save')}
             </button>
           </div>
         </form>

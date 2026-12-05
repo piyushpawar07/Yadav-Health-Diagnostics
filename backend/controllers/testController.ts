@@ -1,26 +1,12 @@
-import jwt from 'jsonwebtoken';
 import { readDbAsync } from '../models/db';
-import { JWT_SECRET } from '../middlewares/authMiddleware';
+import { isAdminRequest } from '../middlewares/authMiddleware';
 import { getActiveOffer, withPricing, toActiveOfferSummary } from '../services/offerService';
 
 export const getTests = async (req: any, res: any) => {
   const db = await readDbAsync();
   
-  // Extract token if exists to check role
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  let isAdmin = false;
-
-  if (token) {
-    try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      if (decoded && decoded.role === 'admin') {
-        isAdmin = true;
-      }
-    } catch (e) {
-      // ignore expired token or invalid key for basic retrieval
-    }
-  }
+  // Admins (with a valid, not-logged-out session) also see base prices
+  const isAdmin = await isAdminRequest(req);
 
   // Filter to active tests only or provide complete list
   const activeTests = db.tests.filter(t => t.isActive);
@@ -43,19 +29,7 @@ export const getTestById = async (req: any, res: any) => {
     return res.status(404).json({ error: 'Blood test not found.' });
   }
 
-  // Check admin
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  let isAdmin = false;
-
-  if (token) {
-    try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      if (decoded && decoded.role === 'admin') {
-        isAdmin = true;
-      }
-    } catch (e) {}
-  }
+  const isAdmin = await isAdminRequest(req);
 
   const offer = getActiveOffer(db);
   if (isAdmin) {

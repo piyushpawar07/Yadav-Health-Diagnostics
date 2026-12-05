@@ -1,6 +1,7 @@
 import { MAX_SLOT_CAPACITY } from '../../frontend/src/lib/slots';
 import { readDbAsync, writeDb } from '../models/db';
 import { BloodTest, PatientReport, User } from '../../frontend/src/types';
+import { publicUser } from '../utils/publicUser';
 
 export const createAdminTest = async (req: any, res: any) => {
   const { testName, category, description, preparationInstructions, basePrice, sellingPrice, sampleType, reportTime } = req.body;
@@ -129,7 +130,7 @@ export const getAdminReports = async (req: any, res: any) => {
 
 export const getAdminPatients = async (req: any, res: any) => {
   const db = await readDbAsync();
-  const patientsOnly = db.users.filter(u => u.role === 'patient');
+  const patientsOnly = db.users.filter(u => u.role === 'patient').map(publicUser);
   res.json({ patients: patientsOnly });
 };
 

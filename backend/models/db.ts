@@ -45,6 +45,8 @@ const UserSchema = new mongoose.Schema({
   createdAt: { type: String, required: true },
   resetToken: { type: String, default: null },
   resetTokenExpires: { type: Number, default: null },
+  // Google account 'sub'. Must be in the schema, or Mongoose drops it when syncing
+  googleId: { type: String, default: null, index: true },
 });
 
 const PasswordSchema = new mongoose.Schema({

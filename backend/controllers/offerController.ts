@@ -31,7 +31,7 @@ export const saveAdminOffer = async (req: any, res: any) => {
   const db = await readDbAsync();
   const result = validateOfferInput(req.body, db.tests.map(t => t.id));
   if (result.error) {
-    return res.status(400).json({ error: result.error });
+    return res.status(400).json({ error: result.error, code: `OFFER_${result.code}`, params: result.params });
   }
 
   db.offer = {

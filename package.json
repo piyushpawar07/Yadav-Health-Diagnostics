@@ -21,6 +21,9 @@
     "cors": "^2.8.6",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "google-auth-library": "^11.3.4",
+    "i18next": "^27.2.11",
+    "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.3",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.546.0",
@@ -29,6 +32,7 @@
     "nodemailer": "^8.0.10",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "react-i18next": "^18.0.3",
     "vite": "^6.2.3"
   },
   "devDependencies": {

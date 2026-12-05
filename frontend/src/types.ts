@@ -10,6 +10,8 @@ export interface User {
   createdAt: string;
   resetToken?: string | null;
   resetTokenExpires?: number | null;
+  googleId?: string | null;  // Google account 'sub', set only after a verified sign-up or a password-confirmed link. Never sent to clients.
+  googleLinked?: boolean;    // Added by the API for the signed-in user, never stored
 }
 
 export interface BloodTest {

@@ -1,6 +1,7 @@
 import { PatientReport, Booking } from '../types';
 import { Calendar, FileText, Download, Printer, User, Activity, AlertTriangle, ShieldCheck, Heart } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 
 interface ReportViewerProps {
   report: PatientReport;
@@ -199,6 +200,8 @@ export const getBiomarkersForTests = (testNames: string[]): Biomarker[] => {
 };
 
 export default function ReportViewer({ report, booking, onClose }: ReportViewerProps) {
+  // Only the viewer controls are translated. The report itself is a medical document and stays as issued.
+  const { t, i18n } = useTranslation();
   const bookedNames = booking?.tests.map(t => t.testName) || [report.reportFileName.split('_')[0] || 'Blood Diagnostic Panel'];
   const markers = getBiomarkersForTests(bookedNames);
   const reportUrl = report.reportFileUrl && report.reportFileUrl !== 'DATA_64_PDF_ENCODED_CLINICAL_VALUES' ? report.reportFileUrl : undefined;
@@ -219,12 +222,12 @@ export default function ReportViewer({ report, booking, onClose }: ReportViewerP
         className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl relative my-8"
       >
         {/* Modal Controls header */}
-        <div id="modal-controls-bar" className="flex items-center justify-between px-6 py-4 bg-slate-950/80 border-b border-slate-800 print:hidden text-slate-100">
+        <div id="modal-controls-bar" className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-slate-950/80 border-b border-slate-800 print:hidden text-slate-100">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-400" />
-            <span className="font-sans font-semibold text-sm">Secure Pathology Report Lockbox</span>
+            <span className="font-sans font-semibold text-sm">{t('reportViewer.lockbox')}</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <style>{`
               @media print {
                 body {
@@ -263,7 +266,7 @@ export default function ReportViewer({ report, booking, onClose }: ReportViewerP
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-xl transition cursor-pointer hover:scale-102"
             >
               <Printer className="h-4 w-4" />
-              <span>Save / Print PDF</span>
+              <span>{t('reportViewer.print')}</span>
             </button>
             
             {/* Download original report file whenever available; otherwise fallback to generated HTML */}
@@ -271,29 +274,29 @@ export default function ReportViewer({ report, booking, onClose }: ReportViewerP
               href={reportUrl || `data:text/html;charset=utf-8,${encodeURIComponent(getReportHtmlContent(report, booking, markers))}`}
               download={reportUrl ? reportFilename : `${report.patientName}_Pathology_Report_${report.id.slice(0, 5)}.html`}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-xs font-bold rounded-xl transition cursor-pointer"
-              title={reportUrl ? 'Download the original uploaded report file' : 'Download a generated HTML summary report'}
+              title={reportUrl ? t('reportViewer.downloadOriginal') : t('reportViewer.downloadSummary')}
             >
               <Download className="h-4 w-4" />
-              <span>{reportUrl ? 'Download Original Report' : 'Download Report (.html)'}</span>
+              <span>{reportUrl ? t('reportViewer.downloadOriginal') : t('reportViewer.downloadSummary')}</span>
             </a>
             
             <button
               onClick={onClose}
               className="inline-flex items-center gap-1 bg-rose-500 hover:bg-rose-400 text-white px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer"
             >
-              <span>← Close Report</span>
+              <span>{t('reportViewer.close')}</span>
             </button>
           </div>
         </div>
 
         {reportUrl ? (
           <div className="px-6 pb-6 bg-slate-900 border-b border-slate-800 print:hidden">
-            <div className="mb-4 text-xs uppercase tracking-wide text-slate-500">Original uploaded report preview</div>
+            <div className="mb-4 text-xs uppercase tracking-wide text-slate-500">{t('reportViewer.originalPreview')}</div>
             {isPdfReport ? (
               <div className="h-[520px] overflow-hidden rounded-3xl border border-slate-700 bg-slate-950">
                 <iframe
                   src={reportUrl}
-                  title="Report preview"
+                  title={t('reportViewer.previewTitle')}
                   className="w-full h-full"
                 />
               </div>
@@ -311,7 +314,10 @@ export default function ReportViewer({ report, booking, onClose }: ReportViewerP
           </div>
         ) : null}
 
-        <div id="printable-area" className="p-8 md:p-12 bg-white text-slate-900 print:p-0 min-h-[800px] flex flex-col justify-between font-sans leading-relaxed">
+        {i18n.language !== 'en' && (
+          <p className="px-6 py-2 text-[11px] text-slate-400 bg-slate-900 border-b border-slate-800 print:hidden">{t('reportViewer.englishNote')}</p>
+        )}
+        <div id="printable-area" lang="en" className="p-8 md:p-12 bg-white text-slate-900 print:p-0 min-h-[800px] flex flex-col justify-between font-sans leading-relaxed">
           <div>
             {/* Report Header Logo Section */}
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b-2 border-emerald-600 pb-6 gap-4">
@@ -433,7 +439,7 @@ export default function ReportViewer({ report, booking, onClose }: ReportViewerP
               onClick={onClose}
               className="px-6 py-3 bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm rounded-xl transition shadow-lg hover:shadow-xl cursor-pointer hover:scale-102 flex items-center gap-2"
             >
-              <span>← Back to Dashboard / Close Report</span>
+              <span>{t('reportViewer.backClose')}</span>
             </button>
           </div>
 

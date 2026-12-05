@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { ActiveOfferSummary } from '../types';
 import axiosClient from '../lib/axios';
+import { useTranslation } from 'react-i18next';
+import { formatDate } from '../lib/dates';
 
 interface OfferBannerProps {
   offer: ActiveOfferSummary;
@@ -9,12 +11,13 @@ interface OfferBannerProps {
 }
 
 export default function OfferBanner({ offer, onBrowse }: OfferBannerProps) {
+  const { t, i18n } = useTranslation();
   const [posterFailed, setPosterFailed] = useState(false);
   const posterSrc = `${axiosClient.defaults.baseURL || ''}${offer.posterUrl}`;
-  const endsOn =new Date(offer.endsAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const endsOn = formatDate(offer.endsAt, i18n.language, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
   return (
-    <section aria-label={`${offer.name} offer`} className="rounded-2xl overflow-hidden border border-amber-500/30 bg-slate-900/60 shadow-lg">
+    <section aria-label={t('offerBanner.ariaLabel', { name: offer.name })} className="rounded-2xl overflow-hidden border border-amber-500/30 bg-slate-900/60 shadow-lg">
       {offer.posterUrl && !posterFailed && (
         // Any poster shape fills the frame: wide posters span the full width, and tall ones
         // stay whole with a blurred copy filling the sides instead of empty bars
@@ -27,7 +30,7 @@ export default function OfferBanner({ offer, onBrowse }: OfferBannerProps) {
           />
           <img
             src={posterSrc}
-            alt={`${offer.name} offer poster`}
+            alt={t('offerBanner.posterAlt', { name: offer.name })}
             onError={() => setPosterFailed(true)}
             className="relative block w-full h-auto max-h-[520px] object-contain"
           />
@@ -37,7 +40,7 @@ export default function OfferBanner({ offer, onBrowse }: OfferBannerProps) {
         <p className="text-sm text-slate-200 flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
           <span>
-            <strong className="text-amber-300">{offer.name}</strong> is live: special prices on blood tests until {endsOn}.
+            <strong className="text-amber-300">{offer.name}</strong>{t('offerBanner.live', { date: endsOn })}
           </span>
         </p>
         <button
@@ -45,7 +48,7 @@ export default function OfferBanner({ offer, onBrowse }: OfferBannerProps) {
           onClick={onBrowse}
           className="shrink-0 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer inline-flex items-center justify-center gap-1.5"
         >
-          View offer prices <ArrowRight className="h-3.5 w-3.5" />
+          {t('offerBanner.viewPrices')} <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </section>

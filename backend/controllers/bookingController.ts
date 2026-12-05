@@ -8,23 +8,23 @@ import { getTestPricing } from '../../frontend/src/lib/offers';
 const getHomeVisitDetails = (body: any) => {
   const contactPhone = String(body.contactPhone || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
   if (!/^[6-9]\d{9}$/.test(contactPhone)) {
-    return { error: 'Please enter a valid 10-digit mobile number for the home visit.' };
+    return { error: 'Please enter a valid 10-digit mobile number for the home visit.', code: 'VISIT_PHONE_INVALID' };
   }
 
   const visitAddress = String(body.visitAddress || '').trim();
   if (visitAddress.length < 10 || visitAddress.length > 300) {
-    return { error: 'Please enter your full address for the home visit.' };
+    return { error: 'Please enter your full address for the home visit.', code: 'VISIT_ADDRESS_REQUIRED' };
   }
 
   // Collapse spaces and line breaks, so the name cannot add fake lines to Telegram alerts
   const visitArea = String(body.visitArea || '').replace(/\s+/g, ' ').trim();
   if (visitArea.length < 2 || visitArea.length > 80) {
-    return { error: 'Please enter your village or area name for the home visit.' };
+    return { error: 'Please enter your village or area name for the home visit.', code: 'VISIT_AREA_REQUIRED' };
   }
 
   const visitPincode = String(body.visitPincode || '').trim();
   if (!/^[1-9]\d{5}$/.test(visitPincode)) {
-    return { error: 'Please enter a valid 6-digit PIN code for the home visit.' };
+    return { error: 'Please enter a valid 6-digit PIN code for the home visit.', code: 'VISIT_PINCODE_INVALID' };
   }
 
   const { latitude, longitude, accuracy, pinConfirmed } = body.visitLocation || {};
@@ -33,10 +33,10 @@ const getHomeVisitDetails = (body: any) => {
     typeof longitude === 'number' && Math.abs(longitude) <= 180 &&
     typeof accuracy === 'number' && accuracy >= 0;
   if (!hasValidLocation) {
-    return { error: 'Please share your current location for the home visit.' };
+    return { error: 'Please share your current location for the home visit.', code: 'VISIT_LOCATION_REQUIRED' };
   }
   if (pinConfirmed !== true) {
-    return { error: 'Please confirm the map pin is on the correct place for the home visit.' };
+    return { error: 'Please confirm the map pin is on the correct place for the home visit.', code: 'VISIT_PIN_UNCONFIRMED' };
   }
 
   return {
@@ -65,16 +65,16 @@ const processBooking = async (req: any, res: any) => {
   const { tests: testIds, appointmentDate, appointmentTime, visitType } = req.body;
   
   if (!testIds || !Array.isArray(testIds) || testIds.length === 0) {
-    return res.status(400).json({ error: 'Please select at least one lab test to schedule an appointment.' });
+    return res.status(400).json({ error: 'Please select at least one lab test to schedule an appointment.', code: 'BOOKING_TESTS_REQUIRED' });
   }
   
   if (!appointmentDate || !appointmentTime) {
-    return res.status(400).json({ error: 'Preferred slot Date and Time are required.' });
+    return res.status(400).json({ error: 'Preferred slot Date and Time are required.', code: 'BOOKING_SLOT_REQUIRED' });
   }
 
   const homeVisit = visitType === 'lab_visit' ? null : getHomeVisitDetails(req.body);
   if (homeVisit?.error) {
-    return res.status(400).json({ error: homeVisit.error });
+    return res.status(400).json({ error: homeVisit.error, code: homeVisit.code });
   }
 
   const db = await readDbAsync();
@@ -88,7 +88,9 @@ const processBooking = async (req: any, res: any) => {
   if (duplicate) {
     const bookedTest = duplicate.tests.find(t => testIds.includes(t.id));
     return res.status(409).json({
-      error: `You have already booked ${bookedTest?.testName} on ${appointmentDate} (${duplicate.appointmentTime}). You can see it under My Bookings.`
+      error: `You have already booked ${bookedTest?.testName} on ${appointmentDate} (${duplicate.appointmentTime}). You can see it under My Bookings.`,
+      code: 'BOOKING_DUPLICATE',
+      params: { testName: bookedTest?.testName, date: appointmentDate, time: duplicate.appointmentTime },
     });
   }
 
@@ -97,7 +99,9 @@ const processBooking = async (req: any, res: any) => {
   const isFrozen = !!(db.labInfo.frozenSlots && (db.labInfo.frozenSlots.includes(`${appointmentDate}_${appointmentTime}`) || db.labInfo.frozenSlots.includes(appointmentTime)));
   if (isFrozen) {
     return res.status(400).json({
-      error: `The selection slot '${appointmentTime}' is currently frozen/not available at Yadav Diagnostics. Please select another slot interval.`
+      error: `The selection slot '${appointmentTime}' is currently frozen/not available at Yadav Diagnostics. Please select another slot interval.`,
+      code: 'SLOT_FROZEN',
+      params: { time: appointmentTime },
     });
   }
 
@@ -109,7 +113,9 @@ const processBooking = async (req: any, res: any) => {
 
   if (existingBookingsCount >= maxSlots) {
     return res.status(400).json({
-      error: `The physical slot '${appointmentTime}' on ${appointmentDate} is fully booked (${existingBookingsCount}/${maxSlots} slots taken). Please reserve another time interval.`
+      error: `The physical slot '${appointmentTime}' on ${appointmentDate} is fully booked (${existingBookingsCount}/${maxSlots} slots taken). Please reserve another time interval.`,
+      code: 'SLOT_FULL',
+      params: { time: appointmentTime, date: appointmentDate },
     });
   }
   
@@ -121,7 +127,7 @@ const processBooking = async (req: any, res: any) => {
   for (const tid of testIds) {
     const realTest = db.tests.find(t => t.id === tid && t.isActive);
     if (!realTest) {
-      return res.status(400).json({ error: `Selected test with ID ${tid} is unavailable.` });
+      return res.status(400).json({ error: `Selected test with ID ${tid} is unavailable.`, code: 'TEST_UNAVAILABLE' });
     }
     const pricing = getTestPricing(realTest.id, realTest.sellingPrice, offer);
     resolvedTests.push({

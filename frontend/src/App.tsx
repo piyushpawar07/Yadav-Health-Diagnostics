@@ -22,6 +22,11 @@ import axiosClient from './lib/axios';
 import { loadSavedCartIds, saveCartIds } from './lib/cartStorage';
 import { SLOT_TIMES, MAX_SLOT_CAPACITY, getSlotCapacity } from './lib/slots';
 import { findNearbyVisit } from './lib/nearby';
+import { useTranslation } from 'react-i18next';
+import LanguageSwitcher from './components/LanguageSwitcher';
+import GoogleAuthPanel, { googleSignOutHint } from './components/GoogleAuthPanel';
+import { apiErrorMessage } from './lib/apiError';
+import { calendarDayParts, formatDate, monthShortNames } from './lib/dates';
 
 const parseTimeToMinutes = (timeStr: string): number => {
   try {
@@ -57,6 +62,7 @@ const getSlotEndMinutes = (slotStr: string): number => {
 };
 
 export default function App() {
+  const { t, i18n } = useTranslation();
   // Navigation State
   const [view, setView] = useState<'home' | 'search' | 'cart' | 'bookings' | 'reports' | 'about' | 'login' | 'register' | 'admin-login' | 'admin-dashboard'>('home');
   
@@ -97,10 +103,16 @@ export default function App() {
   const [tokenEmail, setTokenEmail] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const openForgotOnLogin = useRef(false);
   useEffect(() => {
     if (view === 'login') {
       const params = new URLSearchParams(window.location.search);
-      if (!params.get('resetToken')) {
+      if (openForgotOnLogin.current) {
+        openForgotOnLogin.current = false;
+        setLoginStage('forgot');
+        setAuthError('');
+        setForgotSuccessMessage('');
+      } else if (!params.get('resetToken')) {
         setLoginStage('login');
         setAuthError('');
         setForgotSuccessMessage('');
@@ -126,12 +138,11 @@ export default function App() {
             setTokenEmail(res.data.email);
           } else {
             setTokenValid(false);
-            setAuthError(res.data.error || 'Password reset link is invalid or has expired.');
+            setAuthError(t('auth.linkInvalid'));
           }
         } catch (err: any) {
           setTokenValid(false);
-          const errMsg = err.response?.data?.error || 'Invalid or expired password reset link.';
-          setAuthError(errMsg);
+          setAuthError(apiErrorMessage(err, t, 'auth.linkInvalid'));
         } finally {
           setTokenValidating(false);
         }
@@ -241,12 +252,11 @@ export default function App() {
         longitude: Number(labLng)
       });
       setLabInfo(res.data.labInfo);
-      setAdminMessage('Pathology Lab coordinates & Google map reference modified successfully.');
+      setAdminMessage(t('admin.labSaved'));
       // Auto fade announcement
       setTimeout(() => setAdminMessage(''), 4500);
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || 'Failed updating lab information administrative coordinates';
-      alert(errMsg);
+      alert(apiErrorMessage(err, t, 'admin.labSaveFailed'));
       console.error('Failed updating lab information administrative coordinates:', err);
     }
   };
@@ -269,8 +279,7 @@ export default function App() {
       });
       setLabInfo(res.data.labInfo);
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || 'Failed to update frozen slots';
-      alert(errMsg);
+      alert(apiErrorMessage(err, t, 'admin.frozenFailed'));
     }
   };
 
@@ -293,7 +302,7 @@ export default function App() {
         if (changeId === latestSlotChange.current) setLabInfo(res.data.labInfo);
       } catch (err: any) {
         if (changeId !== latestSlotChange.current) return;
-        alert(err.response?.data?.error || 'Failed to update slots');
+        alert(apiErrorMessage(err, t, 'admin.slotsFailed'));
         fetchTestsAndLabInfo(); // Show the values that were really saved
       }
     }, SLOT_SAVE_DELAY_MS);
@@ -330,8 +339,6 @@ export default function App() {
   // Helper to generate next 7 days for the interactive slot calendar
   const getUpcomingDaysList = () => {
     const days = [];
-    const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     // Get local current time
     const start = new Date();
     
@@ -344,10 +351,12 @@ export default function App() {
       const dd = String(d.getDate()).padStart(2, '0');
       const dateStr = `${yyyy}-${mm}-${dd}`;
       
+      const parts = calendarDayParts(dateStr, i18n.language);
       days.push({
         dateStr,
-        dayName: weekdays[d.getDay()],
-        dayLabel: `${d.getDate()} ${months[d.getMonth()]}`,
+        dayName: parts.dayName,
+        dayNumber: parts.day,
+        monthName: parts.month,
         isToday: i === 0
       });
     }
@@ -417,7 +426,7 @@ export default function App() {
         console.error('Profile authentication failed:', err);
       }
       // Stale token/failed auth, clear it
-      handleLogOut();
+      handleLogOut({ skipServer: true });
     } finally {
       setAuthLoading(false);
     }
@@ -434,7 +443,7 @@ export default function App() {
     } catch (e: any) {
       if (e.response?.status === 403 || e.response?.status === 401) {
         console.warn('Patient session expired while fetching clinical data.');
-        handleLogOut();
+        handleLogOut({ skipServer: true });
       } else {
         console.error('Error fetching patient diagnostics reports:', e);
       }
@@ -456,7 +465,7 @@ export default function App() {
     } catch (err: any) {
       if (err.response?.status === 403 || err.response?.status === 401) {
         console.warn('Admin session expired or unauthorized. Logging out.');
-        handleLogOut();
+        handleLogOut({ skipServer: true });
       } else {
         console.error('Admin synch failed:', err);
       }
@@ -495,19 +504,9 @@ export default function App() {
         portal: forceAdmin ? 'admin' : 'patient'
       });
 
-      const data = res.data;
-      localStorage.setItem('yadav_diagnostics_token', data.token);
-      setToken(data.token);
-      setUser(data.user);
-      
-      if (data.user.role === 'admin') {
-        setView('admin-dashboard');
-      } else {
-        setView('home');
-      }
+      finishSignIn(res.data.token, res.data.user);
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Authentication credential mismatch';
-      setAuthError(errMsg);
+      setAuthError(apiErrorMessage(err, t, 'errors.INVALID_CREDENTIALS'));
     } finally {
       setAuthLoading(false);
     }
@@ -524,11 +523,10 @@ export default function App() {
       const data = res.data;
       if (data.success) {
         setForgotEmailOrPhone(emailOrPhone);
-        setForgotSuccessMessage(data.message);
+        setForgotSuccessMessage(t('auth.forgotSent'));
       }
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Unable to locate account';
-      setAuthError(errMsg);
+      setAuthError(apiErrorMessage(err, t));
     } finally {
       setAuthLoading(false);
     }
@@ -539,14 +537,14 @@ export default function App() {
     setAuthError('');
     
     if (pass !== confirmPass) {
-      setAuthError('New passwords do not match.');
+      setAuthError(t('auth.passwordsMismatch'));
       return;
     }
 
     // Strong password rules check
     const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^])[A-Za-z\d@$!%*?&#^]{8,}$/;
     if (!strongPasswordRegex.test(pass)) {
-      setAuthError('Password must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character.');
+      setAuthError(t('auth.passwordWeak'));
       return;
     }
 
@@ -558,7 +556,7 @@ export default function App() {
       });
 
       if (res.data.success) {
-        alert('Password reset successfully! You can now log in with your new password.');
+        alert(t('auth.resetDone'));
         
         // Remove token from query parameters without reloading
         const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
@@ -572,8 +570,7 @@ export default function App() {
         setForgotSuccessMessage('');
       }
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Failed to reset password.';
-      setAuthError(errMsg);
+      setAuthError(apiErrorMessage(err, t));
     } finally {
       setAuthLoading(false);
     }
@@ -593,20 +590,37 @@ export default function App() {
         address: form.address
       });
 
-      const data = res.data;
-      localStorage.setItem('yadav_diagnostics_token', data.token);
-      setToken(data.token);
-      setUser(data.user);
-      setView('home');
+      finishSignIn(res.data.token, res.data.user);
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Registration failed';
-      setAuthError(errMsg);
+      setAuthError(apiErrorMessage(err, t));
     } finally {
       setAuthLoading(false);
     }
   };
 
-  const handleLogOut = () => {
+  // Shared by email/password, registration and Google sign-in: all of them return our own session token
+  const finishSignIn = (newToken: string, signedInUser: User) => {
+    localStorage.setItem('yadav_diagnostics_token', newToken);
+    setToken(newToken);
+    setUser(signedInUser);
+    setAuthError('');
+    setGoogleStepActive(false);
+    setView(signedInUser.role === 'admin' ? 'admin-dashboard' : 'home');
+  };
+
+  // Google step (complete profile / link account) open: hide the email form so only one form shows
+  const [googleStepActive, setGoogleStepActive] = useState(false);
+
+  // Logout ends the session on the server too: the token is blacklisted (Redis) until it expires.
+  // skipServer is for tokens the server already rejected (expired, revoked).
+  const handleLogOut = (options: { skipServer?: boolean } = {}) => {
+    const currentToken = localStorage.getItem('yadav_diagnostics_token');
+    if (currentToken && !options.skipServer) {
+      axiosClient
+        .post('/api/auth/logout', {}, { headers: { Authorization: `Bearer ${currentToken}` } })
+        .catch((err) => console.warn('Server logout failed; the session will still expire on its own.', err?.response?.status ?? err?.message));
+    }
+    googleSignOutHint();
     localStorage.removeItem('yadav_diagnostics_token');
     cartOwnerId.current = null; // The saved cart stays in storage for this patient's next login
     setToken(null);
@@ -649,7 +663,7 @@ export default function App() {
 
     if (cart.length === 0) return;
     if (!appointmentDate || !appointmentTime) {
-      alert('Please specify an appointment slot.');
+      alert(t('bookingAlerts.pickSlot'));
       return;
     }
 
@@ -664,17 +678,17 @@ export default function App() {
       const currentMinutes = nowCheck.getHours() * 60 + nowCheck.getMinutes();
       const endMinutes = getSlotEndMinutes(appointmentTime);
       if (currentMinutes >= endMinutes) {
-        alert('This time slot has already passed today. Please select a later time slot.');
+        alert(t('bookingAlerts.slotPassed'));
         return;
       }
     }
 
     if (visitType === 'home_visit' && !visitDetails.visitLocation) {
-      alert('Please tap "Share my current location" so our technician can find you.');
+      alert(t('bookingAlerts.shareLocation'));
       return;
     }
     if (visitType === 'home_visit' && !visitDetails.visitLocation?.pinConfirmed) {
-      alert('Please check the map and confirm the pin is on the correct place.');
+      alert(t('bookingAlerts.confirmPin'));
       return;
     }
 
@@ -698,8 +712,7 @@ export default function App() {
       fetchPatientSpecificData(token);
       setView('bookings');
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Appointment booking failed';
-      alert(errMsg);
+      alert(apiErrorMessage(err, t, 'bookingAlerts.failed'));
       if (appointmentDate) fetchSlotsAvailability(appointmentDate);
     } finally {
       setBookingLoading(false);
@@ -781,21 +794,20 @@ export default function App() {
 
       setIsTestFormOpen(false);
       setTestToEdit(undefined);
-      setAdminMessage(isEdit ? 'Catalog successfully updated.' : 'New Blood Test added to diagnostic catalog.');
+      setAdminMessage(isEdit ? t('admin.testUpdated') : t('admin.testAdded'));
       fetchTestsAndLabInfo();
       fetchAdminDashboardData();
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Operation failed';
-      alert(errMsg);
+      alert(apiErrorMessage(err, t, 'admin.operationFailed'));
       console.error(err);
     }
   };
 
   const handleDeleteTest = async (testId: string) => {
-    if (!confirm('Are you verified to remove this clinical laboratory test from catalog?')) return;
+    if (!confirm(t('admin.confirmDelete'))) return;
     try {
       await axiosClient.delete(`/api/admin/tests/${testId}`);
-      setAdminMessage('Blood test was successfully deleted.');
+      setAdminMessage(t('admin.testDeleted'));
       fetchTestsAndLabInfo();
       fetchAdminDashboardData();
     } catch (e) {
@@ -806,7 +818,7 @@ export default function App() {
   const handleUpdateBookingStatus = async (bookingId: string, status: string) => {
     try {
       await axiosClient.put(`/api/admin/bookings/${bookingId}/status`, { status });
-      setAdminMessage(`Booking Status updated to ${status}.`);
+      setAdminMessage(t('admin.statusUpdated', { status: t(`status.${status}`) }));
       fetchAdminDashboardData();
     } catch (e) {
       console.error(e);
@@ -817,7 +829,7 @@ export default function App() {
   const handleUploadReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminReportBookingId) {
-      alert('Please choose a valid diagnostics booking reference ID');
+      alert(t('admin.chooseBooking'));
       return;
     }
 
@@ -833,7 +845,7 @@ export default function App() {
         reportFileUrl: resolvedFileUrl
       });
 
-      setAdminMessage('Secure pathology report successfully published. Patient can now view it under My Bio-Reports.');
+      setAdminMessage(t('admin.reportPublished'));
       setAdminReportBookingId('');
       setAdminReportFileName('');
       setAdminReportFileUrl(''); // Reset file URL state
@@ -841,8 +853,7 @@ export default function App() {
       // Clear message
       setTimeout(() => setAdminMessage(''), 4000);
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || err.message || 'Critical failure releasing report';
-      alert(errMsg);
+      alert(apiErrorMessage(err, t, 'admin.reportFailed'));
       console.error('Critical failure releasing report:', err);
     }
   };
@@ -867,30 +878,33 @@ export default function App() {
             className="flex items-center gap-2 cursor-pointer group shrink-0"
           >
             <Activity className="h-5 w-5 sm:h-6 sm:w-6 text-indigo-400 group-hover:text-emerald-400 group-hover:rotate-12 transition-all duration-300" />
-            <span className="font-extrabold text-sm sm:text-base md:text-lg tracking-tight bg-gradient-to-r from-slate-100 via-emerald-100 to-indigo-400 bg-clip-text text-transparent font-sans truncate max-w-[140px] xs:max-w-none">
+            <span className="font-extrabold text-sm sm:text-base md:text-lg tracking-tight bg-gradient-to-r from-slate-100 via-emerald-100 to-indigo-400 bg-clip-text text-transparent font-sans truncate max-w-[140px] sm:max-w-none">
               Yadav Diagnostics
             </span>
           </div>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-400">
-            <button onClick={() => setView('home')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'home' ? 'text-emerald-400 font-bold' : ''}`}>Home</button>
-            <button onClick={() => setView('search')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'search' ? 'text-emerald-400 font-bold' : ''}`}>Search Blood Tests</button>
+          <nav className="hidden lg:flex items-center gap-4 lg:gap-6 text-sm font-semibold text-slate-400 whitespace-nowrap">
+            <button onClick={() => setView('home')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'home' ? 'text-emerald-400 font-bold' : ''}`}>{t('nav.home')}</button>
+            <button onClick={() => setView('search')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'search' ? 'text-emerald-400 font-bold' : ''}`}>{t('nav.searchTests')}</button>
             {user && user.role === 'patient' && (
               <>
-                <button onClick={() => setView('bookings')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'bookings' ? 'text-emerald-400 font-bold' : ''}`}>My Bookings</button>
-                <button onClick={() => setView('reports')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'reports' ? 'text-emerald-400 font-bold' : ''}`}>My Bio-Reports</button>
+                <button onClick={() => setView('bookings')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'bookings' ? 'text-emerald-400 font-bold' : ''}`}>{t('nav.myBookings')}</button>
+                <button onClick={() => setView('reports')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'reports' ? 'text-emerald-400 font-bold' : ''}`}>{t('nav.myReports')}</button>
               </>
             )}
-            <button onClick={() => setView('about')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'about' ? 'text-emerald-400 font-bold' : ''}`}>Live Lab Map</button>
+            <button onClick={() => setView('about')} className={`hover:text-emerald-400 cursor-pointer transition ${view === 'about' ? 'text-emerald-400 font-bold' : ''}`}>{t('nav.labMap')}</button>
           </nav>
 
           {/* User Auth Info & Cart Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Language switcher: always visible on desktop; on phones it lives in the menu */}
+            <div className="hidden lg:block"><LanguageSwitcher /></div>
             {/* Cart Widget - Hide for admin */}
             {(!user || user.role === 'patient') && (
               <button
                 onClick={() => setView('cart')}
+                aria-label={t('nav.cartWithCount', { count: cart.length })}
                 className="relative p-2 text-slate-300 hover:text-emerald-400 cursor-pointer hover:bg-slate-900 border border-transparent hover:border-slate-800 rounded-xl transition shrink-0"
               >
                 <ShoppingCart className="h-5 w-5" />
@@ -904,39 +918,40 @@ export default function App() {
 
             {/* Profile trigger */}
             {user ? (
-              <div className="hidden md:flex items-center gap-3 bg-slate-900/50 hover:bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 transition">
+              <div className="hidden lg:flex items-center gap-3 bg-slate-900/50 hover:bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 transition">
                 <div className="text-right">
                   <p className="text-xs font-semibold text-slate-300 truncate max-w-[100px]">{user.name}</p>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-widest font-mono font-bold leading-none">{user.role}</p>
+                  <p className="text-[10px] text-emerald-400 uppercase tracking-widest font-mono font-bold leading-none">{t(`roles.${user.role}`)}</p>
                 </div>
                 
                 {user.role === 'admin' ? (
-                  <button onClick={() => setView('admin-dashboard')} className="p-1 px-2.5 text-[10px] font-bold bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 rounded border border-amber-500/30 transition cursor-pointer">
-                    Dashboard
+                  <button onClick={() => setView('admin-dashboard')} className="p-1 px-2.5 text-[11px] font-bold bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 rounded border border-amber-500/30 transition cursor-pointer">
+                    {t('nav.dashboard')}
                   </button>
                 ) : null}
 
                 <button
-                  onClick={handleLogOut}
+                  onClick={() => handleLogOut()}
                   className="p-1.5 text-slate-400 hover:text-rose-400 transition cursor-pointer"
-                  title="Logout Diagnostics Access"
+                  title={t('nav.logoutTitle')}
+                  aria-label={t('nav.logoutTitle')}
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
               </div>
             ) : (
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden lg:flex items-center gap-2">
                 <button
                   onClick={() => setView('login')}
-                  className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-200 rounded-xl border border-slate-800 transition cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-200 rounded-xl border border-slate-800 transition cursor-pointer whitespace-nowrap"
                 >
-                  Sign In
+                  {t('nav.signIn')}
                 </button>
                 <button
                   onClick={() => setView('register')}
-                  className="px-4 py-2 text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shadow-lg shadow-emerald-500/10"
+                  className="px-4 py-2 text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shadow-lg shadow-emerald-500/10 whitespace-nowrap"
                 >
-                  Register
+                  {t('nav.register')}
                 </button>
               </div>
             )}
@@ -944,8 +959,9 @@ export default function App() {
             {/* Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-slate-300 hover:text-emerald-400 hover:bg-slate-900 border border-slate-800/40 hover:border-slate-800 rounded-xl transition cursor-pointer shrink-0"
-              aria-label="Toggle navigation menu"
+              className="lg:hidden p-2 text-slate-300 hover:text-emerald-400 hover:bg-slate-900 border border-slate-800/40 hover:border-slate-800 rounded-xl transition cursor-pointer shrink-0"
+              aria-label={t('nav.toggleMenu')}
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -960,25 +976,25 @@ export default function App() {
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.2 }}
-              className="md:hidden border-t border-slate-900 mt-4 pt-4 flex flex-col gap-3 text-sm font-semibold text-slate-400 overflow-hidden"
+              className="lg:hidden border-t border-slate-900 mt-4 pt-4 flex flex-col gap-3 text-sm font-semibold text-slate-400 overflow-hidden"
             >
               <button
                 onClick={() => {
                   setView('home');
                   setMobileMenuOpen(false);
                 }}
-                className={`text-left py-2 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'home' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
+                className={`text-left py-3 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'home' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
               >
-                Home
+                {t('nav.home')}
               </button>
               <button
                 onClick={() => {
                   setView('search');
                   setMobileMenuOpen(false);
                 }}
-                className={`text-left py-2 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'search' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
+                className={`text-left py-3 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'search' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
               >
-                Search Blood Tests
+                {t('nav.searchTests')}
               </button>
               {user && user.role === 'patient' && (
                 <>
@@ -987,18 +1003,18 @@ export default function App() {
                       setView('bookings');
                       setMobileMenuOpen(false);
                     }}
-                    className={`text-left py-2 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'bookings' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
+                    className={`text-left py-3 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'bookings' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
                   >
-                    My Bookings
+                    {t('nav.myBookings')}
                   </button>
                   <button
                     onClick={() => {
                       setView('reports');
                       setMobileMenuOpen(false);
                     }}
-                    className={`text-left py-2 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'reports' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
+                    className={`text-left py-3 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'reports' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
                   >
-                    My Bio-Reports
+                    {t('nav.myReports')}
                   </button>
                 </>
               )}
@@ -1007,10 +1023,15 @@ export default function App() {
                   setView('about');
                   setMobileMenuOpen(false);
                 }}
-                className={`text-left py-2 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'about' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
+                className={`text-left py-3 px-3 rounded-lg hover:bg-slate-900 hover:text-emerald-400 transition ${view === 'about' ? 'text-emerald-400 font-bold bg-slate-900/45' : ''}`}
               >
-                Live Lab Map
+                {t('nav.labMap')}
               </button>
+
+              <div className="px-1 pt-1">
+                <p className="text-[11px] text-slate-500 mb-1.5 px-2">{t('language.label')}</p>
+                <LanguageSwitcher variant="full" />
+              </div>
 
               {/* Mobile custom Auth parameters block */}
               <div className="border-t border-slate-900/85 mt-2 pt-3">
@@ -1019,7 +1040,7 @@ export default function App() {
                     <div className="px-3 py-2.5 bg-slate-900/60 rounded-xl flex items-center justify-between">
                       <div className="text-left">
                         <p className="text-xs font-bold text-slate-200">{user.name}</p>
-                        <p className="text-[10px] text-emerald-400 uppercase tracking-widest font-mono font-bold leading-none mt-1">{user.role}</p>
+                        <p className="text-[10px] text-emerald-400 uppercase tracking-widest font-mono font-bold leading-none mt-1">{t(`roles.${user.role}`)}</p>
                       </div>
                       {user.role === 'admin' && (
                         <button
@@ -1027,9 +1048,9 @@ export default function App() {
                             setView('admin-dashboard');
                             setMobileMenuOpen(false);
                           }}
-                          className="px-2.5 py-1 text-[10px] font-extrabold bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/25 rounded transition cursor-pointer"
+                          className="px-3 py-1.5 text-[11px] font-extrabold bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/25 rounded transition cursor-pointer"
                         >
-                          Dashboard
+                          {t('nav.dashboard')}
                         </button>
                       )}
                     </div>
@@ -1041,7 +1062,7 @@ export default function App() {
                       className="w-full flex items-center justify-center gap-2 py-2.5 text-xs font-bold text-rose-400 hover:text-rose-350 bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/15 rounded-xl transition cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      <span>Logout Access</span>
+                      <span>{t('nav.logout')}</span>
                     </button>
                   </div>
                 ) : (
@@ -1051,18 +1072,18 @@ export default function App() {
                         setView('login');
                         setMobileMenuOpen(false);
                       }}
-                      className="w-full py-2.5 text-center text-xs font-bold bg-slate-900 hover:bg-slate-855 text-slate-200 border border-slate-850 rounded-xl transition cursor-pointer"
+                      className="w-full py-3 text-center text-sm font-bold bg-slate-900 hover:bg-slate-855 text-slate-200 border border-slate-850 rounded-xl transition cursor-pointer"
                     >
-                      Sign In
+                      {t('nav.signIn')}
                     </button>
                     <button
                       onClick={() => {
                         setView('register');
                         setMobileMenuOpen(false);
                       }}
-                      className="w-full py-2.5 text-center text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition cursor-pointer shadow-lg shadow-emerald-500/10"
+                      className="w-full py-3 text-center text-sm font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition cursor-pointer shadow-lg shadow-emerald-500/10"
                     >
-                      Register
+                      {t('nav.register')}
                     </button>
                   </div>
                 )}
@@ -1092,16 +1113,16 @@ export default function App() {
                 <div className="flex-1 space-y-6">
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-gradient-to-r from-emerald-500/10 to-indigo-500/10 rounded-full text-xs font-bold border border-emerald-500/20 text-slate-300">
                     <CheckCircle className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
-                    <span>Pathology & Diagnosis Automation</span>
+                    <span>{t('home.badge')}</span>
                   </span>
                   <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-tight md:leading-none text-slate-100 font-sans">
-                    Accurate Health Tests.<br />
+                    {t('home.heroLine1')}<br />
                     <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-indigo-400 bg-clip-text text-transparent">
-                      Delivered Instantly.
+                      {t('home.heroLine2')}
                     </span>
                   </h1>
                   <p className="text-slate-400 text-sm md:text-md leading-relaxed max-w-lg">
-                    Welcome to <strong className="text-slate-100 font-semibold">Yadav Health Diagnostics</strong>. Securely order blood tests, schedule home specimen sample draws, evaluate accurate price indexes, and access your digital biomarker files anytime.
+                    {t('home.welcomeBefore')}<strong className="text-slate-100 font-semibold">Yadav Health Diagnostics</strong>{t('home.welcomeAfter')}
                   </p>
                   
                   {/* Hero search widget */}
@@ -1110,7 +1131,8 @@ export default function App() {
                       <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                       <input
                         type="text"
-                        placeholder="Search CBC, Lipid, Liver Panel..."
+                        placeholder={t('home.searchPlaceholder')}
+                        aria-label={t('home.searchPlaceholder')}
                         value={searchQuery}
                         onChange={(e) => {
                           setSearchQuery(e.target.value);
@@ -1123,7 +1145,7 @@ export default function App() {
                       onClick={() => setView('search')}
                       className="px-6 py-3 bg-gradient-to-r from-emerald-500 to-indigo-600 hover:from-emerald-450 hover:to-indigo-500 text-slate-950 hover:scale-[1.02] active:scale-95 font-bold text-sm rounded-xl transition-all duration-200 cursor-pointer shadow-lg shadow-indigo-500/10 shrink-0 inline-flex items-center justify-center gap-1.5 text-white"
                     >
-                      <span>Explore catalogue</span>
+                      <span>{t('home.exploreCatalogue')}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
@@ -1137,18 +1159,18 @@ export default function App() {
                   </div>
                   
                   <div className="space-y-4">
-                    <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400">YADAV DIGITAL HEALTH</span>
-                    <h3 className="text-xl font-bold font-sans text-slate-100">Pathology Automation Platform</h3>
-                    <p className="text-xs text-slate-400">Authentic blood metrics with zero pricing inflation. Administered by licensed, registered technicians.</p>
+                    <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400">{t('home.cardBrand')}</span>
+                    <h3 className="text-xl font-bold font-sans text-slate-100">{t('home.cardTitle')}</h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">{t('home.cardText')}</p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 border-t border-slate-850 pt-4 text-center">
                     <div>
-                      <p className="text-slate-500 text-[9px] uppercase tracking-wide">TAT Avg</p>
+                      <p className="text-slate-500 text-[10px] uppercase tracking-wide">{t('home.tatAvg')}</p>
                       <p className="text-emerald-400 font-bold font-mono text-sm leading-tight mt-0.5">12h</p>
                     </div>
                     <div>
-                      <p className="text-slate-500 text-[9px] uppercase tracking-wide">Verified</p>
+                      <p className="text-slate-500 text-[10px] uppercase tracking-wide">{t('home.verified')}</p>
                       <p className="text-indigo-400 font-bold font-mono text-sm leading-tight mt-0.5">100%</p>
                     </div>
                   </div>
@@ -1161,8 +1183,8 @@ export default function App() {
                 {/* 1. Interactive Doorstep Specimen Collection Flow */}
                 <div className="space-y-6">
                   <div>
-                    <h3 className="text-2xl font-bold tracking-tight text-slate-200">How Home Specimen Collection Works</h3>
-                    <p className="text-slate-400 text-xs mt-1">Get professional health tests done in four effortless steps right at your doorstep</p>
+                    <h3 className="text-2xl font-bold tracking-tight text-slate-200">{t('home.stepsTitle')}</h3>
+                    <p className="text-slate-400 text-sm mt-1">{t('home.stepsSubtitle')}</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1171,8 +1193,8 @@ export default function App() {
                       <div className="h-10 w-10 bg-emerald-500/10 rounded-xl flex items-center justify-center text-emerald-400 mb-4 border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-all">
                         <Search className="h-5 w-5" />
                       </div>
-                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">Select Health Tests</h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">Search individual blood panels or complete health packages. Add them dynamically to your cart with up-to-date transparent pricing.</p>
+                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">{t('home.step1Title')}</h4>
+                      <p className="text-sm text-slate-400 mt-2 leading-relaxed">{t('home.step1Text')}</p>
                     </div>
 
                     <div className="bg-slate-900/40 border border-slate-850 p-5 rounded-2xl relative overflow-hidden group hover:border-indigo-400/30 transition-all duration-300 hover:scale-[1.03] hover:translate-x-1.5 hover:-translate-y-0.5 shadow-md shadow-transparent hover:shadow-indigo-500/5 cursor-pointer">
@@ -1180,8 +1202,8 @@ export default function App() {
                       <div className="h-10 w-10 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-400 mb-4 border border-indigo-500/20 group-hover:bg-indigo-500/20 transition-all">
                         <Calendar className="h-5 w-5" />
                       </div>
-                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-indigo-400 transition-colors">Book Comfortable Slot</h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">Pick any preferred date and convenient 2-hour interval. Our online slot visualizer monitors phlebotomy capacity live in your zone.</p>
+                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-indigo-400 transition-colors">{t('home.step2Title')}</h4>
+                      <p className="text-sm text-slate-400 mt-2 leading-relaxed">{t('home.step2Text')}</p>
                     </div>
 
                     <div className="bg-slate-900/40 border border-slate-850 p-5 rounded-2xl relative overflow-hidden group hover:border-emerald-400/30 transition-all duration-300 hover:scale-[1.03] hover:translate-x-1.5 hover:-translate-y-0.5 shadow-md shadow-transparent hover:shadow-emerald-500/5 cursor-pointer">
@@ -1189,8 +1211,8 @@ export default function App() {
                       <div className="h-10 w-10 bg-emerald-500/10 rounded-xl flex items-center justify-center text-emerald-400 mb-4 border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-all">
                         <FlaskConical className="h-5 w-5" />
                       </div>
-                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">Sterile Specimen Draw</h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">A registered phlebotomist visits with medical ice boxes, collecting sample tubes securely using zero-contamination materials.</p>
+                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">{t('home.step3Title')}</h4>
+                      <p className="text-sm text-slate-400 mt-2 leading-relaxed">{t('home.step3Text')}</p>
                     </div>
 
                     <div className="bg-slate-900/40 border border-slate-850 p-5 rounded-2xl relative overflow-hidden group hover:border-indigo-400/30 transition-all duration-300 hover:scale-[1.03] hover:translate-x-1.5 hover:-translate-y-0.5 shadow-md shadow-transparent hover:shadow-indigo-500/5 cursor-pointer">
@@ -1198,8 +1220,8 @@ export default function App() {
                       <div className="h-10 w-10 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-400 mb-4 border border-indigo-500/20 group-hover:bg-indigo-500/20 transition-all">
                         <FileText className="h-5 w-5" />
                       </div>
-                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-indigo-400 transition-colors">View Bio-Reports Portal</h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">Check verified clinical PDF biomarkers directly under your patient account within 12 hours. Track biological changes dynamically.</p>
+                      <h4 className="font-bold text-sm text-slate-200 group-hover:text-indigo-400 transition-colors">{t('home.step4Title')}</h4>
+                      <p className="text-sm text-slate-400 mt-2 leading-relaxed">{t('home.step4Text')}</p>
                     </div>
                   </div>
                 </div>
@@ -1208,8 +1230,8 @@ export default function App() {
                 <div className="space-y-6 pt-4">
                   <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-2 border-b border-slate-900 pb-4">
                     <div>
-                      <h3 className="text-2xl font-bold tracking-tight text-slate-200">Interactive Clinical Wellness Guide</h3>
-                      <p className="text-slate-400 text-xs mt-1">Select a core biological focus to discover recommended diagnostics and preventive expert insights</p>
+                      <h3 className="text-2xl font-bold tracking-tight text-slate-200">{t('home.guideTitle')}</h3>
+                      <p className="text-slate-400 text-sm mt-1">{t('home.guideSubtitle')}</p>
                     </div>
                     <button 
                       onClick={() => {
@@ -1218,7 +1240,7 @@ export default function App() {
                       }}
                       className="text-xs font-bold text-indigo-455 hover:text-indigo-300 bg-indigo-500/10 px-3 py-1.5 border border-indigo-500/20 rounded-lg transition"
                     >
-                      Browse full test index & pricing →
+                      {t('home.browseIndex')}
                     </button>
                   </div>
 
@@ -1233,7 +1255,7 @@ export default function App() {
                       }`}
                     >
                       <Zap className={`h-4 w-4 ${selectedHealthGoal === 'energy' ? 'text-indigo-400 animate-bounce' : 'text-slate-500'}`} />
-                      <span>Fatigue & Low Energy</span>
+                      <span>{t('home.goalEnergy')}</span>
                     </button>
 
                     <button
@@ -1245,7 +1267,7 @@ export default function App() {
                       }`}
                     >
                       <Heart className={`h-4 w-4 ${selectedHealthGoal === 'heart' ? 'text-rose-400 animate-pulse' : 'text-slate-500'}`} />
-                      <span>Cardiac & Heart Health</span>
+                      <span>{t('home.goalHeart')}</span>
                     </button>
 
                     <button
@@ -1257,7 +1279,7 @@ export default function App() {
                       }`}
                     >
                       <Activity className={`h-4 w-4 ${selectedHealthGoal === 'diabetes' ? 'text-emerald-400 animate-spin-slow' : 'text-slate-500'}`} />
-                      <span>Metabolism & HbA1c</span>
+                      <span>{t('home.goalDiabetes')}</span>
                     </button>
 
                     <button
@@ -1269,7 +1291,7 @@ export default function App() {
                       }`}
                     >
                       <HelpCircle className={`h-4 w-4 ${selectedHealthGoal === 'immunity' ? 'text-sky-400' : 'text-slate-500'}`} />
-                      <span>Immunity & Shielding</span>
+                      <span>{t('home.goalImmunity')}</span>
                     </button>
                   </div>
 
@@ -1283,23 +1305,23 @@ export default function App() {
                         <div className="lg:col-span-7 space-y-4">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-500/10 text-indigo-400 rounded-lg text-xs font-bold border border-indigo-500/20">
                             <Sparkles className="h-3 w-3" />
-                            <span>Clinical Biomarker Insight</span>
+                            <span>{t('home.energyBadge')}</span>
                           </span>
-                          <h4 className="text-xl font-bold text-slate-100">Overcoming Fatigue & Persistent Low Energy</h4>
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            Unexplained chronic tiredness is often traceable to underlying mineral deficiencies, red blood cell counts, or hormonal gland regulators. Evaluating complete blood elements and vitamin baseline reserves is the first step toward reclaiming optimal health.
+                          <h4 className="text-xl font-bold text-slate-100">{t('home.energyTitle')}</h4>
+                          <p className="text-sm text-slate-400 leading-relaxed">
+                            {t('home.energyText')}
                           </p>
-                          <ul className="space-y-2 text-xs text-slate-350">
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
-                              <span>Assess Oxygen-Carrying capacity (Hemoglobin metric)</span>
+                          <ul className="space-y-2 text-sm text-slate-300">
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                              <span>{t('home.energyPoint1')}</span>
                             </li>
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
-                              <span>Screen for thyroid function assays & endocrine metabolic speeds</span>
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                              <span>{t('home.energyPoint2')}</span>
                             </li>
                           </ul>
-                          <div className="pt-2 flex items-center gap-3">
+                          <div className="pt-2 flex flex-wrap items-center gap-3">
                             <button
                               onClick={() => {
                                 setSearchQuery('CBC');
@@ -1307,7 +1329,7 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-extrabold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5"
                             >
-                              <span>Explore CBC Panels</span>
+                              <span>{t('home.energyCta1')}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                             <button
@@ -1317,25 +1339,25 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-slate-955 hover:bg-slate-850 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
                             >
-                              Search Thyroid Assays
+                              {t('home.energyCta2')}
                             </button>
                           </div>
                         </div>
 
                         <div className="lg:col-span-5 bg-slate-950/60 border border-slate-800/80 p-5 rounded-xl space-y-4">
-                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-indigo-400 block">Recommended Diagnostics</span>
+                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-indigo-400 block">{t('home.recommended')}</span>
                           <div className="space-y-3">
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Complete Blood Count (CBC)</p>
-                                <p className="text-[10px] text-slate-500">Evaluates hemoglobin & cell health</p>
+                                <p className="text-[11px] text-slate-500">{t('home.energyRec1')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹299</span>
                             </div>
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Thyroid Profile (T3, T4, TSH)</p>
-                                <p className="text-[10px] text-slate-500">Thyroid regulatory levels</p>
+                                <p className="text-[11px] text-slate-500">{t('home.energyRec2')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹550</span>
                             </div>
@@ -1349,23 +1371,23 @@ export default function App() {
                         <div className="lg:col-span-7 space-y-4">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-rose-500/10 text-rose-400 rounded-lg text-xs font-bold border border-rose-500/20">
                             <Heart className="h-3 w-3" />
-                            <span>Cardiac Assessment Insight</span>
+                            <span>{t('home.heartBadge')}</span>
                           </span>
-                          <h4 className="text-xl font-bold text-slate-100">Cardiovascular Risk Screening</h4>
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            Evaluating cholesterol levels (lipid indexes), triglycerides, and crucial ratios like HDL/LDL provides deep clinical foresight into stroke risk factors and artery condition. Home tests are ideal for screening without hospital anxiety.
+                          <h4 className="text-xl font-bold text-slate-100">{t('home.heartTitle')}</h4>
+                          <p className="text-sm text-slate-400 leading-relaxed">
+                            {t('home.heartText')}
                           </p>
-                          <ul className="space-y-2 text-xs text-slate-350">
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                              <span>Evaluate bad lipid plaque concentrations (LDL)</span>
+                          <ul className="space-y-2 text-sm text-slate-300">
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-rose-400" />
+                              <span>{t('home.heartPoint1')}</span>
                             </li>
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                              <span>Analyze overall heart and vascular baseline integrity</span>
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-rose-400" />
+                              <span>{t('home.heartPoint2')}</span>
                             </li>
                           </ul>
-                          <div className="pt-2 flex items-center gap-3">
+                          <div className="pt-2 flex flex-wrap items-center gap-3">
                             <button
                               onClick={() => {
                                 setSearchQuery('Lipid');
@@ -1373,7 +1395,7 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5 animate-pulse"
                             >
-                              <span>Explore Lipid Panel</span>
+                              <span>{t('home.heartCta1')}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                             <button
@@ -1383,25 +1405,25 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-slate-950 hover:bg-slate-850 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
                             >
-                              Search Heart Profiles
+                              {t('home.heartCta2')}
                             </button>
                           </div>
                         </div>
 
                         <div className="lg:col-span-5 bg-slate-950/60 border border-slate-800/80 p-5 rounded-xl space-y-4">
-                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-rose-400 block">Recommended Diagnostics</span>
+                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-rose-400 block">{t('home.recommended')}</span>
                           <div className="space-y-3">
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Lipid Profile (Cholesterol Panel)</p>
-                                <p className="text-[10px] text-slate-500">LDL, HDL, triglycerides indexes</p>
+                                <p className="text-[11px] text-slate-500">{t('home.heartRec1')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹420</span>
                             </div>
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Comprehensive Cardiac Risk Panel</p>
-                                <p className="text-[10px] text-slate-500">Enhanced heart biomarkers</p>
+                                <p className="text-[11px] text-slate-500">{t('home.heartRec2')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹1199</span>
                             </div>
@@ -1415,23 +1437,23 @@ export default function App() {
                         <div className="lg:col-span-7 space-y-4">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-lg text-xs font-bold border border-emerald-500/20">
                             <Activity className="h-3 w-3" />
-                            <span>Metabolic Guideline Insight</span>
+                            <span>{t('home.diabetesBadge')}</span>
                           </span>
-                          <h4 className="text-xl font-bold text-slate-100">Understanding Glycemic Averages & HbA1c</h4>
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            Fluctuating insulin parameters can affect sleep quality, energy levels, and kidney resilience. Checking HbA1c provides an absolute average of blood sugar levels over the past 3-months, rendering simple point-in-time checks obsolete.
+                          <h4 className="text-xl font-bold text-slate-100">{t('home.diabetesTitle')}</h4>
+                          <p className="text-sm text-slate-400 leading-relaxed">
+                            {t('home.diabetesText')}
                           </p>
-                          <ul className="space-y-2 text-xs text-slate-350">
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                              <span>Verify standard fasting plasma glucose values</span>
+                          <ul className="space-y-2 text-sm text-slate-300">
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              <span>{t('home.diabetesPoint1')}</span>
                             </li>
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                              <span>Review long-term biological glucose attachment ratios</span>
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              <span>{t('home.diabetesPoint2')}</span>
                             </li>
                           </ul>
-                          <div className="pt-2 flex items-center gap-3">
+                          <div className="pt-2 flex flex-wrap items-center gap-3">
                             <button
                               onClick={() => {
                                 setSearchQuery('Glucose');
@@ -1439,7 +1461,7 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5"
                             >
-                              <span>Explore Sugar Panels</span>
+                              <span>{t('home.diabetesCta1')}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                             <button
@@ -1449,25 +1471,25 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-slate-950 hover:bg-slate-850 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
                             >
-                              Fasting glucose tools
+                              {t('home.diabetesCta2')}
                             </button>
                           </div>
                         </div>
 
                         <div className="lg:col-span-5 bg-slate-950/60 border border-slate-800/80 p-5 rounded-xl space-y-4">
-                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400 block">Recommended Diagnostics</span>
+                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400 block">{t('home.recommended')}</span>
                           <div className="space-y-3">
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Fasting Blood Glucose (Sugar Test)</p>
-                                <p className="text-[10px] text-slate-500">Standard metabolic indicator</p>
+                                <p className="text-[11px] text-slate-500">{t('home.diabetesRec1')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹120</span>
                             </div>
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Glycated Haemoglobin (HbA1c)</p>
-                                <p className="text-[10px] text-slate-500">Average 3-month glycemic logs</p>
+                                <p className="text-[11px] text-slate-500">{t('home.diabetesRec2')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹380</span>
                             </div>
@@ -1481,23 +1503,23 @@ export default function App() {
                         <div className="lg:col-span-7 space-y-4">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-500/10 text-sky-400 rounded-lg text-xs font-bold border border-sky-500/20">
                             <CheckCircle2 className="h-3 w-3" />
-                            <span>Shield Assessment Insight</span>
+                            <span>{t('home.immunityBadge')}</span>
                           </span>
-                          <h4 className="text-xl font-bold text-slate-100">Immune Response & Defenses Testing</h4>
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            Consistent auto-immune defense relies on vital white blood cells, neutrophil ratios, and essential biological cofactors like Vitamin D. Assessing standard biological shielding ensures we stay protected against ambient pathogens.
+                          <h4 className="text-xl font-bold text-slate-100">{t('home.immunityTitle')}</h4>
+                          <p className="text-sm text-slate-400 leading-relaxed">
+                            {t('home.immunityText')}
                           </p>
-                          <ul className="space-y-2 text-xs text-slate-350">
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-sky-450" />
-                              <span>Audit standard leukocyte counts & defensive profiles</span>
+                          <ul className="space-y-2 text-sm text-slate-300">
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-sky-450" />
+                              <span>{t('home.immunityPoint1')}</span>
                             </li>
-                            <li className="flex items-center gap-2">
-                              <span className="h-1.5 w-1.5 rounded-full bg-sky-450" />
-                              <span>Quantify natural vitamin D absorption thresholds</span>
+                            <li className="flex items-start gap-2">
+                              <span className="mt-2 shrink-0 h-1.5 w-1.5 rounded-full bg-sky-450" />
+                              <span>{t('home.immunityPoint2')}</span>
                             </li>
                           </ul>
-                          <div className="pt-2 flex items-center gap-3">
+                          <div className="pt-2 flex flex-wrap items-center gap-3">
                             <button
                               onClick={() => {
                                 setSearchQuery('Immune');
@@ -1505,7 +1527,7 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5"
                             >
-                              <span>Explore Immunity Audits</span>
+                              <span>{t('home.immunityCta1')}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                             <button
@@ -1515,25 +1537,25 @@ export default function App() {
                               }}
                               className="px-4 py-2 bg-slate-950 hover:bg-slate-850 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
                             >
-                              Test cell counts
+                              {t('home.immunityCta2')}
                             </button>
                           </div>
                         </div>
 
                         <div className="lg:col-span-5 bg-slate-950/60 border border-slate-800/80 p-5 rounded-xl space-y-4">
-                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-sky-400 block">Recommended Diagnostics</span>
+                          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-sky-400 block">{t('home.recommended')}</span>
                           <div className="space-y-3">
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Complete Immunoglobulins Panel</p>
-                                <p className="text-[10px] text-slate-500">Total IgA, IgG, IgM antibodies audit</p>
+                                <p className="text-[11px] text-slate-500">{t('home.immunityRec1')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹1490</span>
                             </div>
                             <div className="flex items-center justify-between border-b border-slate-900 pb-2">
                               <div>
                                 <p className="font-bold text-xs text-slate-200">Inflammatory Markers assay</p>
-                                <p className="text-[10px] text-slate-500">CRP high sensitivity evaluation</p>
+                                <p className="text-[11px] text-slate-500">{t('home.immunityRec2')}</p>
                               </div>
                               <span className="text-xs font-semibold text-emerald-400 font-mono">₹450</span>
                             </div>
@@ -1560,15 +1582,16 @@ export default function App() {
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-900 pb-6">
                 <div>
-                  <h2 className="text-3xl font-extrabold text-slate-100">Standard Biomarker Catalogue</h2>
-                  <p className="text-slate-400 text-xs mt-1">Type in keywords to search blood panels with live estimated pricing</p>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{t('search.title')}</h2>
+                  <p className="text-slate-400 text-sm mt-1">{t('search.subtitle')}</p>
                 </div>
 
                 <div className="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl overflow-hidden focus-within:border-emerald-500/50 transition duration-200">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                   <input
                     type="text"
-                    placeholder="Search by test name, category..."
+                    placeholder={t('search.placeholder')}
+                    aria-label={t('search.placeholder')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-full bg-transparent border-none focus:outline-none pl-10 pr-4 py-2.5 text-sm"
@@ -1593,8 +1616,8 @@ export default function App() {
               ) : (
                 <div className="text-center py-20 bg-slate-900/20 border border-slate-900 rounded-3xl p-8 max-w-md mx-auto">
                   <FlaskConical className="h-12 w-12 text-slate-600 mx-auto mb-4" />
-                  <h4 className="text-slate-300 font-bold">No Tests Match Your Keywords</h4>
-                  <p className="text-sm text-slate-500 mt-2">Try looking up common diagnostics terms like CBC, Cholesterol, Hormone, Sugar, or LFT.</p>
+                  <h4 className="text-slate-300 font-bold">{t('search.emptyTitle')}</h4>
+                  <p className="text-sm text-slate-500 mt-2">{t('search.emptyText')}</p>
                 </div>
               )}
             </motion.div>
@@ -1610,8 +1633,8 @@ export default function App() {
               className="space-y-8"
             >
               <div>
-                <h2 className="text-3xl font-extrabold text-slate-100">Selected Diagnostics Cart</h2>
-                <p className="text-slate-400 text-xs mt-1">Verify parameters and schedule your physical blood specimen draw slot</p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{t('cart.title')}</h2>
+                <p className="text-slate-400 text-sm mt-1">{t('cart.subtitle')}</p>
               </div>
 
               {cart.length > 0 ? (
@@ -1628,7 +1651,9 @@ export default function App() {
                         </div>
                         <button
                           onClick={() => handleRemoveFromCart(item.id)}
-                          className="p-2 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                          aria-label={t('cart.removeItem', { name: item.testName })}
+                          title={t('cart.removeItem', { name: item.testName })}
+                          className="p-2.5 shrink-0 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition cursor-pointer"
                         >
                           <Trash2 className="h-4.5 w-4.5" />
                         </button>
@@ -1637,25 +1662,25 @@ export default function App() {
 
                     {getCartSavings() > 0 && (
                       <div className="flex justify-between items-center px-4 pt-4 border-t border-slate-900 text-sm font-semibold text-amber-300">
-                        <span>Festival offer savings</span>
+                        <span>{t('cart.savings')}</span>
                         <span className="font-mono">-{formatRupees(getCartSavings())}</span>
                       </div>
                     )}
                     <div className="flex justify-between items-center p-4 border-t border-slate-900 font-bold text-slate-200">
-                      <span>Total Lab Charge Due</span>
+                      <span>{t('cart.total')}</span>
                       <span className="text-xl text-emerald-400 font-mono">₹{getCartTotal()}</span>
                     </div>
                   </div>
 
                   {/* Booking formulation block */}
                   <div className="lg:col-span-5 bg-slate-900 border border-slate-800/80 p-6 rounded-2xl space-y-6">
-                    <h3 className="text-lg font-bold text-slate-200">Schedule Slot Details</h3>
+                    <h3 className="text-lg font-bold text-slate-200">{t('cart.scheduleTitle')}</h3>
                     
                     <form onSubmit={handleBookAppointment} className="space-y-4 text-slate-300">
                       {/* 1. Day-by-day Interactive Calendar Card Rail */}
                       <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                          1. Select Appointment Date (Day-by-Day) *
+                          {t('cart.step1')}
                         </label>
                         
                         <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-3">
@@ -1665,6 +1690,7 @@ export default function App() {
                               <button
                                 key={day.dateStr}
                                 type="button"
+                                aria-pressed={isSelected}
                                 onClick={() => {
                                   setAppointmentDate(day.dateStr);
                                   setAppointmentTime('');
@@ -1676,11 +1702,11 @@ export default function App() {
                                     : 'bg-slate-950 hover:bg-slate-900 border-slate-800 text-slate-300'
                                 }`}
                               >
-                                <span className="text-[10px] font-bold uppercase text-slate-500 leading-none">{day.dayName}</span>
-                                <span className="text-xs font-extrabold mt-1 leading-none">{day.dayLabel.split(' ')[0]}</span>
-                                <span className="text-[9px] text-slate-400 font-medium mt-1 leading-none">{day.dayLabel.split(' ')[1]}</span>
+                                <span className="text-[11px] font-bold uppercase text-slate-500 leading-none">{day.dayName}</span>
+                                <span className="text-sm font-extrabold mt-1 leading-none">{day.dayNumber}</span>
+                                <span className="text-[11px] text-slate-400 font-medium mt-1 leading-none">{day.monthName}</span>
                                 {day.isToday && (
-                                  <span className="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 py-0.2 rounded font-sans mt-1">Today</span>
+                                  <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-1 py-0.5 rounded font-sans mt-1">{t('common.today')}</span>
                                 )}
                               </button>
                             );
@@ -1688,9 +1714,10 @@ export default function App() {
                         </div>
 
                         {/* Optional custom date fallback toggle wrapper */}
-                        <div className="flex items-center justify-between border-t border-slate-900 pt-2.5 mt-2.5">
-                          <span className="text-[10px] uppercase font-bold text-slate-650">Or choose custom date:</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-900 pt-2.5 mt-2.5">
+                          <label htmlFor="custom-appointment-date" className="text-xs font-bold text-slate-400">{t('cart.customDate')}</label>
                           <input
+                            id="custom-appointment-date"
                             type="date"
                             value={appointmentDate}
                             onChange={(e) => {
@@ -1708,12 +1735,12 @@ export default function App() {
                       {/* 2. Beautiful Time Interval Boxes (day-by-day availability) */}
                       <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                          2. Choose Collection Time Interval * {loadingSlots && <span className="text-emerald-400 text-[10px] animate-pulse">(checking slots...)</span>}
+                          {t('cart.step2')} {loadingSlots && <span className="text-emerald-400 text-[11px] animate-pulse">{t('cart.checkingSlots')}</span>}
                         </label>
                         
                         {!appointmentDate ? (
-                          <div className="p-4 bg-slate-950 rounded-xl border border-slate-850/50 text-center text-slate-500 text-xs">
-                            Please select a date card above to see real-time home specimen collection slot intervals.
+                          <div className="p-4 bg-slate-950 rounded-xl border border-slate-850/50 text-center text-slate-400 text-sm">
+                            {t('cart.pickDateFirst')}
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1750,6 +1777,7 @@ export default function App() {
                                   type="button"
                                   disabled={isSlotDisabled}
                                   onClick={() => setAppointmentTime(sl.timeSlot)}
+                                  aria-pressed={isSelected}
                                   className={`text-left p-3 rounded-xl border transition-all flex flex-col justify-between relative cursor-pointer ${
                                     isSlotDisabled
                                       ? 'bg-slate-950/40 border-slate-900 text-slate-600 cursor-not-allowed opacity-50'
@@ -1762,7 +1790,7 @@ export default function App() {
                                     <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />
                                   )}
                                   
-                                  <span className="font-bold text-[11px] text-slate-200 block">
+                                  <span className="font-bold text-xs text-slate-200 block">
                                     {sl.timeSlot}
                                   </span>
                                   
@@ -1781,20 +1809,20 @@ export default function App() {
                                       />
                                     </div>
                                     
-                                    <div className="flex items-center justify-between text-[9px] font-bold">
+                                    <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] font-bold">
                                       {isSlotInPast ? (
-                                        <span className="text-rose-500/75 uppercase">passed</span>
+                                        <span className="text-rose-500/75 uppercase">{t('cart.slotPassed')}</span>
                                       ) : isFrozen ? (
-                                        <span className="text-rose-500 uppercase">🔒 frozen / unavailable</span>
+                                        <span className="text-rose-500 uppercase">{t('cart.slotFrozen')}</span>
                                       ) : isSoldOut ? (
-                                        <span className="text-rose-500 uppercase">fully booked</span>
+                                        <span className="text-rose-500 uppercase">{t('cart.slotFull')}</span>
                                       ) : (
                                         <span className={sl.remainingSlots <= 2 ? 'text-amber-400' : 'text-emerald-400'}>
-                                          {sl.remainingSlots} slots free
+                                          {t('cart.slotsFree', { count: sl.remainingSlots })}
                                         </span>
                                       )}
-                                      <span className="text-slate-500 font-mono italic">
-                                        {sl.bookedCount}/{sl.maxSlots} booked
+                                      <span className="text-slate-500 font-mono">
+                                        {t('cart.slotsBooked', { booked: sl.bookedCount, max: sl.maxSlots })}
                                       </span>
                                     </div>
                                   </div>
@@ -1808,33 +1836,35 @@ export default function App() {
                       {/* 3. Choose Visit Preference Option (Home vs Lab) */}
                       <div className="space-y-2">
                         <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          3. Select Visit Type Preference *
+                          {t('cart.step3')}
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <button
                             type="button"
                             onClick={() => setVisitType('home_visit')}
+                            aria-pressed={visitType === 'home_visit'}
                             className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                               visitType === 'home_visit'
                                 ? 'bg-emerald-500/10 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/20 shadow-md shadow-emerald-500/5'
                                 : 'bg-slate-950 hover:bg-slate-920 border-slate-850 text-slate-400'
                             }`}
                           >
-                            <span className="font-bold text-xs text-slate-200 block">🏠 Home sample collection</span>
-                            <span className="text-[10px] text-slate-500 mt-1 block leading-normal">Pathologist collects the blood sample directly from your given address.</span>
+                            <span className="font-bold text-sm text-slate-200 block">{t('cart.homeTitle')}</span>
+                            <span className="text-xs text-slate-400 mt-1 block leading-normal">{t('cart.homeText')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setVisitType('lab_visit')}
+                            aria-pressed={visitType === 'lab_visit'}
                             className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                               visitType === 'lab_visit'
                                 ? 'bg-emerald-500/10 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/20 shadow-md shadow-emerald-500/5'
                                 : 'bg-slate-950 hover:bg-slate-920 border-slate-850 text-slate-400'
                             }`}
                           >
-                            <span className="font-bold text-xs text-slate-200 block">🏥 Walk-In Lab Visit</span>
-                            <span className="text-[10px] text-slate-500 mt-1 block leading-normal">Come directly to our registered primary Yadav lab branch for the draw.</span>
+                            <span className="font-bold text-sm text-slate-200 block">{t('cart.labTitle')}</span>
+                            <span className="text-xs text-slate-400 mt-1 block leading-normal">{t('cart.labText')}</span>
                           </button>
                         </div>
                       </div>
@@ -1846,7 +1876,7 @@ export default function App() {
                       {!token && (
                         <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400 rounded-xl flex items-start gap-2">
                           <AlertCircle className="h-4 w-4 shrink-0" />
-                          <span>Please sign in or register or test-login below to finalize appointment bookings.</span>
+                          <span>{t('cart.signInToBook')}</span>
                         </div>
                       )}
 
@@ -1855,7 +1885,7 @@ export default function App() {
                         disabled={bookingLoading}
                         className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold rounded-xl transition duration-200 shadow-md shadow-emerald-500/10 "
                       >
-                        {bookingLoading ? 'Registering Slot...' : 'Book Diagnostics Session'}
+                        {bookingLoading ? t('cart.booking') : t('cart.book')}
                       </button>
                     </form>
                   </div>
@@ -1864,13 +1894,13 @@ export default function App() {
               ) : (
                 <div className="text-center py-20 bg-slate-900/20 border border-slate-900 rounded-3xl p-8 max-w-sm mx-auto">
                   <ShoppingCart className="h-12 w-12 text-slate-600 mx-auto mb-4" />
-                  <h4 className="text-slate-300 font-bold">Diagnostics Cart Empty</h4>
-                  <p className="text-sm text-slate-500 mt-2">Go to the search catalog to book blood tests.</p>
+                  <h4 className="text-slate-300 font-bold">{t('cart.emptyTitle')}</h4>
+                  <p className="text-sm text-slate-500 mt-2">{t('cart.emptyText')}</p>
                   <button
                     onClick={() => setView('search')}
-                    className="mt-6 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer"
+                    className="mt-6 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl transition cursor-pointer"
                   >
-                    Browse Blood Tests
+                    {t('cart.browse')}
                   </button>
                 </div>
               )}
@@ -1887,8 +1917,8 @@ export default function App() {
               className="space-y-8"
             >
               <div>
-                <h2 className="text-3xl font-extrabold text-slate-100">Your Appointment History</h2>
-                <p className="text-slate-400 text-xs mt-1">Track status coordinates, technician collection timelines, and bio-reports</p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{t('bookings.title')}</h2>
+                <p className="text-slate-400 text-sm mt-1">{t('bookings.subtitle')}</p>
               </div>
 
               {myBookings.length > 0 ? (
@@ -1897,18 +1927,18 @@ export default function App() {
                     <div key={b.id} className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
                       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-850 pb-4">
                         <div>
-                          <p className="text-[10px] text-slate-500 font-mono">BOOKING ID: {b.id}</p>
+                          <p className="text-[11px] text-slate-500 font-mono break-all">{t('bookings.bookingId', { id: b.id })}</p>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1">
                             <div className="flex items-center gap-1.5">
                               <Calendar className="h-4 w-4 text-slate-400" />
-                              <span className="text-sm font-semibold text-slate-200">{b.appointmentDate} at {b.appointmentTime}</span>
+                              <span className="text-sm font-semibold text-slate-200">{t('bookings.dateAt', { date: formatDate(b.appointmentDate, i18n.language), time: b.appointmentTime })}</span>
                             </div>
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
                               b.visitType === 'lab_visit'
                                 ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
                                 : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                             }`}>
-                              {b.visitType === 'lab_visit' ? '🏥 Walk-In Lab' : '🏠 Home Sample Call'}
+                              {b.visitType === 'lab_visit' ? t('bookings.walkIn') : t('bookings.homeCall')}
                             </span>
                           </div>
                         </div>
@@ -1923,7 +1953,7 @@ export default function App() {
                             'bg-red-500/10 text-rose-400 border-rose-500/20'
                           }`}>
                             <span className="h-2 w-2 rounded-full bg-current" />
-                            <span>{b.status.replace('_', ' ')}</span>
+                            <span>{t(`status.${b.status}`)}</span>
                           </span>
                         </div>
                       </div>
@@ -1931,7 +1961,7 @@ export default function App() {
                       {/* Diagnostic Items & Total Price */}
                       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                         <div className="space-y-2">
-                          <p className="text-xs uppercase font-bold text-slate-500 tracking-wider">Scheduled Testing Panels</p>
+                          <p className="text-xs uppercase font-bold text-slate-500 tracking-wider">{t('bookings.panels')}</p>
                           <ul className="space-y-1 text-sm text-slate-300 font-medium">
                             {b.tests.map((t, idx) => (
                               <li key={idx} className="flex items-center gap-2">
@@ -1947,9 +1977,9 @@ export default function App() {
                         </div>
 
                         <div className="text-left md:text-right">
-                          <p className="text-[9px] text-slate-550 uppercase tracking-widest font-mono">Invoice Amount</p>
+                          <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('bookings.invoice')}</p>
                           <p className="text-lg font-bold text-emerald-400 font-mono">₹{b.totalAmount}</p>
-                          {b.offerName && <p className="text-[10px] text-amber-300 font-semibold">{b.offerName} applied</p>}
+                          {b.offerName && <p className="text-[11px] text-amber-300 font-semibold">{t('bookings.offerApplied', { offer: b.offerName })}</p>}
                         </div>
                       </div>
 
@@ -1964,13 +1994,13 @@ export default function App() {
                                 setView('reports');
                                 setActiveReport(rep);
                               } else {
-                                alert('Report is being processed. It will display shortly.');
+                                alert(t('bookingAlerts.reportProcessing'));
                               }
                             }}
                             className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-xl transition cursor-pointer"
                           >
                             <FileText className="h-4 w-4" />
-                            <span>View pathology lab report</span>
+                            <span>{t('bookings.viewReport')}</span>
                           </button>
                         </div>
                       ) : null}
@@ -1981,8 +2011,8 @@ export default function App() {
               ) : (
                 <div className="text-center py-20 bg-slate-900/20 border border-slate-900 rounded-3xl p-8 max-w-sm mx-auto">
                   <Calendar className="h-12 w-12 text-slate-600 mx-auto mb-4" />
-                  <h4 className="text-slate-300 font-bold">No Bookings Recorded Yet</h4>
-                  <p className="text-sm text-slate-500 mt-2">Any future laboratory bookings you record will compile safely here.</p>
+                  <h4 className="text-slate-300 font-bold">{t('bookings.emptyTitle')}</h4>
+                  <p className="text-sm text-slate-500 mt-2">{t('bookings.emptyText')}</p>
                 </div>
               )}
             </motion.div>
@@ -1998,8 +2028,8 @@ export default function App() {
               className="space-y-8"
             >
               <div>
-                <h2 className="text-3xl font-extrabold text-slate-100">Your Health Reports</h2>
-                <p className="text-slate-400 text-xs mt-1">Access verified molecular, biochemical, haematology and metabolic profiles securely</p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{t('reports.title')}</h2>
+                <p className="text-slate-400 text-sm mt-1">{t('reports.subtitle')}</p>
               </div>
 
               {myReports.length > 0 ? (
@@ -2015,12 +2045,12 @@ export default function App() {
                             <span className="p-3 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl shrink-0">
                               <FileText className="h-5 w-5" />
                             </span>
-                            <span className="text-[10px] font-mono text-slate-550">File Ref: {report.id.slice(0, 8)}</span>
+                            <span className="text-[11px] font-mono text-slate-500">{t('reports.fileRef', { id: report.id.slice(0, 8) })}</span>
                           </div>
 
                           <div>
-                            <h4 className="font-bold text-slate-200">{report.reportFileName}</h4>
-                            <p className="text-xs text-slate-400 mt-0.5">Uploaded {new Date(report.uploadedAt).toLocaleDateString()}</p>
+                            <h4 className="font-bold text-slate-200 break-all">{report.reportFileName}</h4>
+                            <p className="text-xs text-slate-400 mt-0.5">{t('reports.uploaded', { date: formatDate(report.uploadedAt, i18n.language) })}</p>
                           </div>
                         </div>
 
@@ -2029,7 +2059,7 @@ export default function App() {
                             onClick={() => setActiveReport(report)}
                             className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-705 border border-slate-700 text-xs font-semibold rounded-xl text-slate-200 hover:text-white transition cursor-pointer text-center"
                           >
-                            Open Digital Bio-Report
+                            {t('reports.open')}
                           </button>
                           
                           {(() => {
@@ -2043,7 +2073,8 @@ export default function App() {
                                 href={useOriginal ? reportUrl : `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`}
                                 download={useOriginal ? report.reportFileName : `${report.patientName}_Pathology_Report_${report.id.slice(0, 5)}.html`}
                                 className="p-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition cursor-pointer"
-                                title={useOriginal ? 'Download original uploaded report file' : 'Download compatible HTML report file'}
+                                title={useOriginal ? t('reports.downloadOriginal') : t('reports.downloadHtml')}
+                                aria-label={useOriginal ? t('reports.downloadOriginal') : t('reports.downloadHtml')}
                               >
                                 <Download className="h-4.5 w-4.5" />
                               </a>
@@ -2057,8 +2088,8 @@ export default function App() {
               ) : (
                 <div className="text-center py-20 bg-slate-900/20 border border-slate-900 rounded-3xl p-8 max-w-sm mx-auto">
                   <FileText className="h-12 w-12 text-slate-600 mx-auto mb-4" />
-                  <h4 className="text-slate-300 font-bold">No Bio-Reports Published</h4>
-                  <p className="text-sm text-slate-500 mt-2">When our clinical pathologists compile and digitize your specimens, files will appear here.</p>
+                  <h4 className="text-slate-300 font-bold">{t('reports.emptyTitle')}</h4>
+                  <p className="text-sm text-slate-500 mt-2">{t('reports.emptyText')}</p>
                 </div>
               )}
             </motion.div>
@@ -2074,8 +2105,8 @@ export default function App() {
               className="space-y-8"
             >
               <div>
-                <h2 className="text-3xl font-extrabold text-slate-100 font-sans tracking-tight">Our Laboratory Map & Coordinates</h2>
-                <p className="text-slate-400 text-xs mt-1">Visit our central testing site or coordinate quick doorside home collection technicians</p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100 font-sans tracking-tight">{t('about.title')}</h2>
+                <p className="text-slate-400 text-sm mt-1">{t('about.subtitle')}</p>
               </div>
 
               {labInfo ? (
@@ -2084,15 +2115,15 @@ export default function App() {
                   <div className="lg:col-span-4 bg-slate-900 border border-slate-800 p-6 rounded-2xl flex flex-col justify-between space-y-6">
                     <div className="space-y-5">
                       <div>
-                        <span className="text-[10px] uppercase font-bold text-emerald-400 font-mono tracking-wider">OFFICIAL REGISTERED SITE</span>
+                        <span className="text-[11px] uppercase font-bold text-emerald-400 font-mono tracking-wider">{t('about.official')}</span>
                         <h3 className="text-xl font-extrabold text-slate-100 font-sans mt-0.5">{labInfo.labName}</h3>
                       </div>
 
-                      <div className="space-y-4 text-xs text-slate-300">
+                      <div className="space-y-4 text-sm text-slate-300">
                         <div className="flex gap-2.5">
                           <MapPin className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-bold text-slate-200">Lab Street Address</p>
+                            <p className="font-bold text-slate-200">{t('about.address')}</p>
                             <p className="text-slate-400 mt-1 leading-normal">{labInfo.address}</p>
                           </div>
                         </div>
@@ -2100,16 +2131,16 @@ export default function App() {
                         <div className="flex gap-2.5">
                           <Phone className="h-5 w-5 text-teal-400 shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-bold text-slate-200">Patient Support Hotline</p>
+                            <p className="font-bold text-slate-200">{t('about.hotline')}</p>
                             <p className="text-slate-400 mt-1 leading-normal">{labInfo.phone}</p>
-                            <p className="text-[10px] text-slate-500 font-mono">Email: {labInfo.email}</p>
+                            <p className="text-[11px] text-slate-500 font-mono break-all">{t('about.email', { email: labInfo.email })}</p>
                           </div>
                         </div>
 
                         <div className="flex gap-2.5">
                           <Clock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-bold text-slate-200">Operating Hours</p>
+                            <p className="font-bold text-slate-200">{t('about.hours')}</p>
                             <p className="text-slate-400 mt-1 leading-normal">{labInfo.openingHours}</p>
                           </div>
                         </div>
@@ -2124,7 +2155,7 @@ export default function App() {
                         className="w-full inline-flex items-center justify-center gap-2 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition shadow-lg shadow-emerald-500/10 cursor-pointer"
                       >
                         <Map className="h-4 w-4" />
-                        <span>Navigate via Google Maps</span>
+                        <span>{t('about.navigate')}</span>
                       </a>
                       <p className="text-[9px] text-center text-slate-500 mt-2 font-mono">
                         LAT: {labInfo.latitude.toFixed(4)} • LNG: {labInfo.longitude.toFixed(4)}
@@ -2140,7 +2171,7 @@ export default function App() {
               ) : (
                 <div className="p-12 text-center bg-slate-900 border border-slate-800 rounded-2xl">
                   <RefreshCw className="h-8 w-8 text-slate-600 animate-spin mx-auto mb-3" />
-                  <p className="text-xs text-slate-500">Querying laboratory coordinates and satellite links...</p>
+                  <p className="text-sm text-slate-500">{t('about.loading')}</p>
                 </div>
               )}
             </motion.div>
@@ -2162,20 +2193,37 @@ export default function App() {
                   <>
                     <div className="text-center">
                       <Activity className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
-                      <h3 className="text-2xl font-bold text-slate-100 font-sans">Patient Portal Access</h3>
-                      <p className="text-xs text-slate-500 mt-1">Verify clinical profiles and access scheduled slots</p>
+                      <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.loginTitle')}</h3>
+                      <p className="text-sm text-slate-400 mt-1">{t('auth.loginSubtitle')}</p>
                     </div>
 
-                    {authError && (
-                      <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs flex items-center gap-2">
-                        <AlertCircle className="h-4.5 w-4.5 shrink-0" />
+                    {authError && !googleStepActive && (
+                      <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm flex items-start gap-2">
+                        <AlertCircle className="h-4.5 w-4.5 shrink-0 mt-0.5" />
                         <span>{authError}</span>
                       </div>
                     )}
 
+                    <GoogleAuthPanel
+                      onSignedIn={finishSignIn}
+                      onStepActiveChange={setGoogleStepActive}
+                      onForgotPassword={(email) => {
+                        setForgotEmailOrPhone(email);
+                        if (view === 'login') {
+                          setLoginStage('forgot');
+                          setAuthError('');
+                          setForgotSuccessMessage('');
+                        } else {
+                          openForgotOnLogin.current = true;
+                          setView('login');
+                        }
+                      }}
+                    />
+
+                    {!googleStepActive && (<>
                     {/* OR Option Selector (Email vs Mobile Number) */}
                     <div className="space-y-2">
-                      <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-500">Login Method</label>
+                      <p className="block text-[11px] font-bold uppercase tracking-widest text-slate-500">{t('auth.loginMethod')}</p>
                       <div className="grid grid-cols-2 bg-slate-950 p-1 rounded-xl border border-slate-850">
                         <button
                           type="button"
@@ -2183,13 +2231,14 @@ export default function App() {
                             setLoginMethod('email');
                             setAuthError('');
                           }}
-                          className={`py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                          aria-pressed={loginMethod === 'email'}
+                          className={`py-2.5 text-sm font-bold rounded-lg transition-all cursor-pointer ${
                             loginMethod === 'email'
                               ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 shadow-sm'
                               : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          Email Address
+                          {t('auth.methodEmail')}
                         </button>
                         <button
                           type="button"
@@ -2197,13 +2246,14 @@ export default function App() {
                             setLoginMethod('phone');
                             setAuthError('');
                           }}
-                          className={`py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                          aria-pressed={loginMethod === 'phone'}
+                          className={`py-2.5 text-sm font-bold rounded-lg transition-all cursor-pointer ${
                             loginMethod === 'phone'
                               ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 shadow-sm'
                               : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          Mobile Number
+                          {t('auth.methodPhone')}
                         </button>
                       </div>
                     </div>
@@ -2220,21 +2270,26 @@ export default function App() {
                       <div>
                         {loginMethod === 'email' ? (
                           <>
-                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Registered Email *</label>
+                            <label htmlFor="login-identifier" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.email')}</label>
                             <input
+                              id="login-identifier"
                               name="emailOrPhone"
                               type="email"
-                              placeholder="e.g. patient@yadavhealth.com"
+                              autoComplete="email"
+                              placeholder={t('auth.emailPlaceholder')}
                               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                               required
                             />
                           </>
                         ) : (
                           <>
-                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Registered Mobile Number *</label>
+                            <label htmlFor="login-identifier" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.phone')}</label>
                             <input
+                              id="login-identifier"
                               name="emailOrPhone"
-                              type="text"
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
                               placeholder="9999999999"
                               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                               required
@@ -2244,22 +2299,24 @@ export default function App() {
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">Secret Password *</label>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <label htmlFor="login-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-400">{t('auth.password')}</label>
                           <button
                             type="button"
                             onClick={() => {
                               setLoginStage('forgot');
                               setAuthError('');
                             }}
-                            className="text-xs text-emerald-400 hover:text-emerald-350 hover:underline font-semibold cursor-pointer"
+                            className="text-sm text-emerald-400 hover:text-emerald-350 hover:underline font-semibold cursor-pointer"
                           >
-                            Forgot Password?
+                            {t('auth.forgot')}
                           </button>
                         </div>
                         <div className="relative">
                           <input
+                            id="login-password"
                             name="password"
+                            autoComplete="current-password"
                             type={showPatientPassword ? "text" : "password"}
                             placeholder="••••••••••••"
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-4 pr-11 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition-colors"
@@ -2268,6 +2325,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowPatientPassword(!showPatientPassword)}
+                            aria-label={showPatientPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                             className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer flex items-center justify-center"
                           >
                             {showPatientPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -2280,14 +2338,15 @@ export default function App() {
                         disabled={authLoading}
                         className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-bold rounded-xl transition duration-200 shadow-md cursor-pointer hover:scale-[1.01] active:scale-95"
                       >
-                        {authLoading ? 'Verifying Access...' : 'Verify & login'}
+                        {authLoading ? t('auth.verifying') : t('auth.login')}
                       </button>
                     </form>
 
-                    <div className="text-center pt-2 text-xs text-slate-400">
-                      <span>Don't have an active profile? </span>
-                      <button onClick={() => setView('register')} className="text-emerald-400 font-semibold hover:underline cursor-pointer">Register New Patient</button>
+                    <div className="text-center pt-2 text-sm text-slate-400">
+                      <span>{t('auth.noAccount')}</span>
+                      <button onClick={() => setView('register')} className="text-emerald-400 font-semibold hover:underline cursor-pointer">{t('auth.registerLink')}</button>
                     </div>
+                    </>)}
                   </>
                 )}
 
@@ -2296,8 +2355,8 @@ export default function App() {
                   <>
                     <div className="text-center">
                       <Lock className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
-                      <h3 className="text-2xl font-bold text-slate-100 font-sans">Forgot Password</h3>
-                      <p className="text-xs text-slate-500 mt-1">Provide your registered credentials to request a secure reset link</p>
+                      <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.forgotTitle')}</h3>
+                      <p className="text-sm text-slate-400 mt-1">{t('auth.forgotSubtitle')}</p>
                     </div>
 
                     {authError && (
@@ -2310,9 +2369,9 @@ export default function App() {
                     {forgotSuccessMessage ? (
                       <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs space-y-2 text-center">
                         <CheckCircle className="h-8 w-8 text-emerald-400 mx-auto mb-2" />
-                        <p className="font-semibold text-slate-200">Reset Dispatch Succeeded</p>
-                        <p className="text-slate-300 text-xs leading-relaxed">{forgotSuccessMessage}</p>
-                        <p className="text-[11px] text-slate-400">Please check your inbox (including spam folder) for further instructions to finalize password update.</p>
+                        <p className="font-semibold text-slate-200">{t('auth.forgotSuccessTitle')}</p>
+                        <p className="text-slate-300 text-sm leading-relaxed">{forgotSuccessMessage}</p>
+                        <p className="text-xs text-slate-400">{t('auth.forgotSuccessHint')}</p>
                       </div>
                     ) : (
                       <form
@@ -2324,11 +2383,14 @@ export default function App() {
                         className="space-y-4 text-slate-300"
                       >
                         <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Registered Email *</label>
+                          <label htmlFor="forgot-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.email')}</label>
                           <input
+                            id="forgot-email"
                             name="forgotEmailOrPhone"
                             type="email"
-                            placeholder="e.g. user@domain.com"
+                            autoComplete="email"
+                            defaultValue={forgotEmailOrPhone}
+                            placeholder={t('auth.forgotEmailPlaceholder')}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-505 transition-colors"
                             required
                           />
@@ -2342,10 +2404,10 @@ export default function App() {
                           {authLoading ? (
                             <>
                               <RefreshCw className="animate-spin h-4 w-4" />
-                              <span>Sending Reset Link...</span>
+                              <span>{t('auth.sendingReset')}</span>
                             </>
                           ) : (
-                            'Send Secure Reset Email'
+                            t('auth.sendReset')
                           )}
                         </button>
                       </form>
@@ -2358,9 +2420,9 @@ export default function App() {
                           setAuthError('');
                           setForgotSuccessMessage('');
                         }} 
-                        className="text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
+                        className="text-sm text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
                       >
-                        ← Back to Login
+                        {t('auth.backToLogin')}
                       </button>
                     </div>
                   </>
@@ -2371,14 +2433,14 @@ export default function App() {
                   <>
                     <div className="text-center">
                       <Lock className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
-                      <h3 className="text-2xl font-bold text-slate-100 font-sans">Reset Your Password</h3>
-                      <p className="text-xs text-slate-500 mt-1">Establish a new credential passcode for your clinical diagnostics account</p>
+                      <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.resetTitle')}</h3>
+                      <p className="text-sm text-slate-400 mt-1">{t('auth.resetSubtitle')}</p>
                     </div>
 
                     {tokenValidating && (
                       <div className="p-6 text-center space-y-3">
                         <RefreshCw className="animate-spin h-8 w-8 text-emerald-400 mx-auto" />
-                        <p className="text-sm text-slate-400 font-medium">Validating secure recovery link integrity...</p>
+                        <p className="text-sm text-slate-400 font-medium">{t('auth.validatingLink')}</p>
                       </div>
                     )}
 
@@ -2386,9 +2448,9 @@ export default function App() {
                       <div className="space-y-4">
                         <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs flex items-center gap-2">
                           <AlertCircle className="h-4.5 w-4.5 shrink-0 text-red-00" />
-                          <span className="font-semibold">{authError || 'This password reset link is invalid or has already been used.'}</span>
+                          <span className="font-semibold">{authError || t('auth.linkInvalid')}</span>
                         </div>
-                        <p className="text-xs text-slate-400 text-center leading-relaxed">Your recovery token is either invalid, expired, or has already been used for password updates.</p>
+                        <p className="text-sm text-slate-400 text-center leading-relaxed">{t('auth.linkInvalidHelp')}</p>
                         
                         <button
                           onClick={() => {
@@ -2402,7 +2464,7 @@ export default function App() {
                           }}
                           className="w-full py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-center text-sm font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
                         >
-                          Request New Reset Link
+                          {t('auth.requestNewLink')}
                         </button>
                       </div>
                     )}
@@ -2418,7 +2480,7 @@ export default function App() {
 
                         <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-850 text-xs text-slate-400 flex flex-col gap-1">
                           <div>
-                            Overwriting account password for: <span className="font-semibold text-emerald-400 font-mono text-[11px]">{tokenEmail}</span>
+                            {t('auth.resettingFor')}<span className="font-semibold text-emerald-400 font-mono text-xs break-all">{tokenEmail}</span>
                           </div>
                         </div>
 
@@ -2432,37 +2494,41 @@ export default function App() {
                           className="space-y-4 text-slate-300"
                         >
                           <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">New Secret Password *</label>
+                            <label htmlFor="reset-new" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.newPassword')}</label>
                             <input
+                              id="reset-new"
                               name="newPass"
                               type="password"
+                              autoComplete="new-password"
                               minLength={8}
-                              placeholder="Minimum 8 characters"
+                              placeholder={t('auth.newPasswordPlaceholder')}
                               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                               required
                             />
                           </div>
 
                           <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Confirm Secret Password *</label>
+                            <label htmlFor="reset-confirm" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.confirmPassword')}</label>
                             <input
+                              id="reset-confirm"
                               name="confirmPass"
                               type="password"
+                              autoComplete="new-password"
                               minLength={8}
-                              placeholder="Re-enter new password"
+                              placeholder={t('auth.confirmPasswordPlaceholder')}
                               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                               required
                             />
                           </div>
 
                           {/* Strong Password Rules Checklist Panel */}
-                          <div className="p-3 bg-slate-950/40 rounded-xl border border-slate-850 text-[11px] text-slate-500 space-y-1">
-                            <div className="font-bold text-slate-400 uppercase tracking-wider text-[10px] mb-1">Secure Password Guidelines:</div>
-                            <div className="flex items-center gap-1.5">• Minimum 8 characters in length</div>
-                            <div className="flex items-center gap-1.5">• Include an uppercase letter (A-Z)</div>
-                            <div className="flex items-center gap-1.5">• Include a lowercase letter (a-z)</div>
-                            <div className="flex items-center gap-1.5">• Include a numeric digit (0-9)</div>
-                            <div className="flex items-center gap-1.5">• Include a special symbol character (e.g. @, $, !, %, *, #)</div>
+                          <div className="p-3 bg-slate-950/40 rounded-xl border border-slate-850 text-xs text-slate-400 space-y-1">
+                            <div className="font-bold text-slate-300 uppercase tracking-wider text-[11px] mb-1">{t('auth.rulesTitle')}</div>
+                            <div>{t('auth.rule1')}</div>
+                            <div>{t('auth.rule2')}</div>
+                            <div>{t('auth.rule3')}</div>
+                            <div>{t('auth.rule4')}</div>
+                            <div>{t('auth.rule5')}</div>
                           </div>
 
                           <button
@@ -2473,10 +2539,10 @@ export default function App() {
                             {authLoading ? (
                               <>
                                 <RefreshCw className="animate-spin h-4 w-4" />
-                                <span>Enforcing Updates...</span>
+                                <span>{t('auth.resetting')}</span>
                               </>
                             ) : (
-                              'Enforce New Password'
+                              t('auth.resetSubmit')
                             )}
                           </button>
                         </form>
@@ -2495,9 +2561,9 @@ export default function App() {
                           const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
                           window.history.pushState({path:newUrl}, '', newUrl);
                         }} 
-                        className="text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
+                        className="text-sm text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
                       >
-                        Cancel & Return to Login
+                        {t('auth.cancelReturn')}
                       </button>
                     </div>
                   </>
@@ -2519,16 +2585,33 @@ export default function App() {
               <div className="bg-slate-900 border border-slate-800 p-8 rounded-3xl space-y-6 shadow-2xl">
                 <div className="text-center">
                   <Activity className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
-                  <h3 className="text-2xl font-bold text-slate-100 font-sans">Patient Profile Registration</h3>
-                  <p className="text-xs text-slate-500 mt-1">Create your secure diagnostics lockbox records</p>
+                  <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.registerTitle')}</h3>
+                  <p className="text-sm text-slate-400 mt-1">{t('auth.registerSubtitle')}</p>
                 </div>
 
-                {authError && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs">
+                {authError && !googleStepActive && (
+                  <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm">
                     {authError}
                   </div>
                 )}
 
+                <GoogleAuthPanel
+                  onSignedIn={finishSignIn}
+                  onStepActiveChange={setGoogleStepActive}
+                  onForgotPassword={(email) => {
+                    setForgotEmailOrPhone(email);
+                    if (view === 'login') {
+                      setLoginStage('forgot');
+                      setAuthError('');
+                      setForgotSuccessMessage('');
+                    } else {
+                      openForgotOnLogin.current = true;
+                      setView('login');
+                    }
+                  }}
+                />
+
+                {!googleStepActive && (<>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -2546,44 +2629,45 @@ export default function App() {
                 >
                   <div className="text-slate-300 text-sm space-y-3.5">
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Full Legal Name *</label>
-                      <input name="name" type="text" placeholder="e.g. Piyush Yadav" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm" required />
+                      <label htmlFor="reg-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.fullName')}</label>
+                      <input id="reg-name" name="name" type="text" autoComplete="name" placeholder={t('auth.fullNamePlaceholder')} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" required />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Email Coordinates *</label>
-                      <input name="email" type="email" placeholder="e.g. user@domain.com" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm" required />
+                      <label htmlFor="reg-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.regEmail')}</label>
+                      <input id="reg-email" name="email" type="email" autoComplete="email" placeholder={t('auth.forgotEmailPlaceholder')} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" required />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Contact Phone *</label>
-                      <input name="phone" type="tel" placeholder="e.g. 9999999999" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm" required />
+                      <label htmlFor="reg-phone" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.contactPhone')}</label>
+                      <input id="reg-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={t('auth.phonePlaceholder')} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" required />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Password *</label>
-                      <input name="password" type="password" placeholder="Min 6 characters" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm" required />
+                      <label htmlFor="reg-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.regPassword')}</label>
+                      <input id="reg-password" name="password" type="password" autoComplete="new-password" placeholder={t('auth.regPasswordPlaceholder')} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" required />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Physical Residential Address</label>
-                      <input name="address" type="text" placeholder="e.g. Sector 12 Dwarka, New Delhi" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm" />
+                      <label htmlFor="reg-address" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.address')}</label>
+                      <input id="reg-address" name="address" type="text" autoComplete="street-address" placeholder={t('auth.addressPlaceholder')} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
                     </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold rounded-xl transition duration-200 mt-2"
+                    className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-extrabold rounded-xl transition duration-200 mt-2 cursor-pointer"
                   >
-                    {authLoading ? 'Formulating Profile...' : 'Complete Patient Registration'}
+                    {authLoading ? t('auth.registering') : t('auth.registerSubmit')}
                   </button>
                 </form>
 
-                <div className="text-center text-xs text-slate-400 pt-2">
-                  <span>Already registered? </span>
-                  <button onClick={() => setView('login')} className="text-emerald-400 font-semibold hover:underline">Verify Identity</button>
+                <div className="text-center text-sm text-slate-400 pt-2">
+                  <span>{t('auth.haveAccount')}</span>
+                  <button onClick={() => setView('login')} className="text-emerald-400 font-semibold hover:underline cursor-pointer">{t('auth.loginLink')}</button>
                 </div>
+                </>)}
               </div>
             </motion.div>
           )}
@@ -2602,8 +2686,8 @@ export default function App() {
                   <div className="space-y-4">
                     <div className="text-center">
                       <Lock className="h-10 w-10 text-amber-450 mx-auto mb-3" />
-                      <h3 className="text-2xl font-bold text-slate-100 font-sans">Admin Recovery</h3>
-                      <p className="text-xs text-slate-500 mt-1">Enter administrative email to receive a secure recovery reset link</p>
+                      <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.adminRecoveryTitle')}</h3>
+                      <p className="text-sm text-slate-400 mt-1">{t('auth.adminRecoverySubtitle')}</p>
                     </div>
 
                     {authError && (
@@ -2623,7 +2707,7 @@ export default function App() {
                           }}
                           className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-lg text-xs mt-2 transition cursor-pointer"
                         >
-                          Back to Admin Login
+                          {t('auth.backToAdminLogin')}
                         </button>
                       </div>
                     ) : (
@@ -2636,8 +2720,9 @@ export default function App() {
                         className="space-y-4"
                       >
                         <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Admin Email *</label>
+                          <label htmlFor="admin-forgot-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.adminEmail')}</label>
                           <input
+                            id="admin-forgot-email"
                             name="forgotEmail"
                             type="email"
                             placeholder="admin@yadavhealth.com"
@@ -2651,7 +2736,7 @@ export default function App() {
                           disabled={authLoading}
                           className="w-full py-3 bg-amber-500 hover:bg-amber-450 disabled:opacity-50 text-slate-950 text-sm font-extrabold rounded-xl transition duration-200 cursor-pointer shadow-lg"
                         >
-                          {authLoading ? 'Sending Secure Reset Link...' : 'Request Admin Link'}
+                          {authLoading ? t('auth.adminSending') : t('auth.adminRequest')}
                         </button>
 
                         <div className="text-center pt-2">
@@ -2661,9 +2746,9 @@ export default function App() {
                               setAdminLoginStage('login');
                               setAuthError('');
                             }}
-                            className="text-xs text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
+                            className="text-sm text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
                           >
-                            Return to Login
+                            {t('auth.returnToLogin')}
                           </button>
                         </div>
                       </form>
@@ -2673,8 +2758,8 @@ export default function App() {
                   <>
                     <div className="text-center">
                       <Lock className="h-10 w-10 text-amber-400 mx-auto mb-3" />
-                      <h3 className="text-2xl font-bold text-slate-100 font-sans">Yadav Command Station</h3>
-                      <p className="text-xs text-slate-550 mt-1">Secure portal restricted to Yadav Diagnostics specialists</p>
+                      <h3 className="text-2xl font-bold text-slate-100 font-sans">{t('auth.adminTitle')}</h3>
+                      <p className="text-sm text-slate-400 mt-1">{t('auth.adminSubtitle')}</p>
                     </div>
 
                     {authError && (
@@ -2693,27 +2778,29 @@ export default function App() {
                     >
                       <div className="space-y-3.5 text-slate-300">
                         <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-550 mb-1">Administrative Email</label>
-                          <input name="email" type="email" placeholder="admin@yadavhealth.com" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm" required />
+                          <label htmlFor="admin-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{t('auth.adminEmailLabel')}</label>
+                          <input id="admin-email" name="email" type="email" autoComplete="username" placeholder="admin@yadavhealth.com" className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-400" required />
                         </div>
 
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-550">Authorization Credentials</label>
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                            <label htmlFor="admin-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-400">{t('auth.adminPassword')}</label>
                             <button
                               type="button"
                               onClick={() => {
                                 setAdminLoginStage('forgot');
                                 setAuthError('');
                               }}
-                              className="text-xs text-amber-450 hover:text-amber-400 hover:underline font-semibold cursor-pointer"
+                              className="text-sm text-amber-450 hover:text-amber-400 hover:underline font-semibold cursor-pointer"
                             >
-                              Forgot Password?
+                              {t('auth.forgot')}
                             </button>
                           </div>
                           <div className="relative">
                             <input
+                              id="admin-password"
                               name="password"
+                              autoComplete="current-password"
                               type={showAdminPassword ? "text" : "password"}
                               placeholder="••••••••••••"
                               className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-4 pr-11 py-2.5 text-sm focus:outline-none focus:border-amber-400 transition-colors"
@@ -2722,6 +2809,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setShowAdminPassword(!showAdminPassword)}
+                              aria-label={showAdminPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                               className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer flex items-center justify-center"
                             >
                               {showAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -2732,16 +2820,17 @@ export default function App() {
 
                       <button
                         type="submit"
-                        className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold rounded-xl transition duration-200"
+                        disabled={authLoading}
+                        className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-sm font-extrabold rounded-xl transition duration-200 cursor-pointer"
                       >
-                        Authenticate as Yadav Admin
+                        {authLoading ? t('auth.verifying') : t('auth.adminSubmit')}
                       </button>
                     </form>
                   </>
                 )}
 
                 <div className="text-center pt-2">
-                  <button onClick={() => { setView('home'); setAdminLoginStage('login'); setAuthError(''); }} className="text-slate-500 hover:text-slate-300 text-xs underline">Back to patient site</button>
+                  <button onClick={() => { setView('home'); setAdminLoginStage('login'); setAuthError(''); }} className="text-slate-400 hover:text-slate-200 text-sm underline cursor-pointer">{t('auth.backToPatient')}</button>
                 </div>
               </div>
             </motion.div>
@@ -2759,9 +2848,9 @@ export default function App() {
               {user?.role !== 'admin' ? (
                 <div className="p-8 bg-red-950/20 border border-red-500/20 text-center rounded-3xl max-w-sm mx-auto space-y-4">
                   <ShieldAlert className="h-10 w-10 text-rose-500 mx-auto" />
-                  <h4 className="font-bold text-rose-450 text-slate-200">Administrative Permissions Missing</h4>
-                  <p className="text-xs text-slate-500">You must login using the correct administrative credentials to operate this platform.</p>
-                  <button onClick={() => setView('admin-login')} className="px-5 py-2 bg-slate-900 text-slate-200 text-xs font-semibold rounded-lg">Go to Login</button>
+                  <h4 className="font-bold text-slate-200">{t('admin.missingTitle')}</h4>
+                  <p className="text-sm text-slate-400">{t('admin.missingText')}</p>
+                  <button onClick={() => setView('admin-login')} className="px-5 py-2.5 bg-slate-900 text-slate-200 text-sm font-semibold rounded-lg cursor-pointer">{t('admin.goToLogin')}</button>
                 </div>
               ) : (
                 <div className="space-y-8">
@@ -2769,8 +2858,8 @@ export default function App() {
                   {/* Dashboard header */}
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-900 pb-6">
                     <div>
-                      <h2 className="text-2xl font-black text-slate-100 font-sans tracking-tight">Yadav Command Center</h2>
-                      <p className="text-slate-500 text-xs mt-1">Consolidation panel for blood catalog records, laboratory orders, and clinical pdf reports</p>
+                      <h2 className="text-2xl font-black text-slate-100 font-sans tracking-tight">{t('admin.title')}</h2>
+                      <p className="text-slate-400 text-sm mt-1">{t('admin.subtitle')}</p>
                     </div>
 
                     <div className="flex items-center gap-3.5">
@@ -2782,13 +2871,14 @@ export default function App() {
                         className="inline-flex items-center gap-1.5 px-4.5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-xl transition cursor-pointer"
                       >
                         <PlusCircle className="h-4 w-4" />
-                        <span>Add New Test</span>
+                        <span>{t('admin.addTest')}</span>
                       </button>
 
                       <button
                         onClick={fetchAdminDashboardData}
                         className="p-2.5 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl border border-slate-850 transition"
-                        title="Re-fetch statistics"
+                        title={t('admin.refresh')}
+                        aria-label={t('admin.refresh')}
                       >
                         <RefreshCw className="h-4.5 w-4.5" />
                       </button>
@@ -2797,9 +2887,9 @@ export default function App() {
 
                   {/* System Notifications banner */}
                   {adminMessage && (
-                    <div className="p-4 bg-emerald-950/40 border border-emerald-900/60 rounded-xl text-emerald-400 text-xs flex items-center justify-between">
+                    <div role="status" className="p-4 bg-emerald-950/40 border border-emerald-900/60 rounded-xl text-emerald-400 text-sm flex items-center justify-between gap-3">
                       <span>{adminMessage}</span>
-                      <button onClick={() => setAdminMessage('')} className="font-bold hover:text-white text-[10px]">DISMISS</button>
+                      <button onClick={() => setAdminMessage('')} className="shrink-0 font-bold hover:text-white text-xs uppercase cursor-pointer">{t('common.dismiss')}</button>
                     </div>
                   )}
 
@@ -2807,39 +2897,39 @@ export default function App() {
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
                     
                     <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-2">
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Catalog Tests</p>
+                      <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.statTests')}</p>
                       <div className="flex items-baseline justify-between">
                         <p className="text-2xl font-black text-slate-100 font-mono">{tests.length}</p>
-                        <span className="text-[10px] px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 rounded">Active</span>
+                        <span className="text-[10px] px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 rounded">{t('admin.statActive')}</span>
                       </div>
                     </div>
 
                     <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-2">
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Assigned Bookings</p>
+                      <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.statBookings')}</p>
                       <div className="flex items-baseline justify-between">
                         <p className="text-2xl font-black text-slate-100 font-mono">{adminBookings.length}</p>
-                        <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/10 text-amber-400 rounded">Diagnostic</span>
+                        <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/10 text-amber-400 rounded">{t('admin.statDiagnostic')}</span>
                       </div>
                     </div>
 
                     <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-2">
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Pending slots</p>
+                      <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.statPending')}</p>
                       <div className="flex items-baseline justify-between">
                         <p className="text-2xl font-black text-amber-400 font-mono">
                           {adminBookings.filter(b => b.status === 'pending').length}
                         </p>
-                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded">Awaiting</span>
+                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded">{t('admin.statAwaiting')}</span>
                       </div>
                     </div>
 
                     {/* Highly relevant clinical internal pricing statistics */}
                     <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-2">
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Cumulative Sales Value</p>
+                      <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.statSales')}</p>
                       <div className="flex items-baseline justify-between">
                         <p className="text-2xl font-black text-emerald-400 font-mono">
                           ₹{adminBookings.reduce((acc, curr) => acc + curr.totalAmount, 0)}
                         </p>
-                        <span className="text-[9px] text-slate-500 lowercase italic">projected</span>
+                        <span className="text-[10px] text-slate-500 italic">{t('admin.statProjected')}</span>
                       </div>
                     </div>
                   </div>
@@ -2848,74 +2938,80 @@ export default function App() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2 border-b border-slate-900 pb-3 w-full">
                     <button
                       onClick={() => setAdminSubTab('orders')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'orders'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'orders'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <Database className="h-3.5 w-3.5" />
-                      <span>Booking Slots & Orders</span>
+                      <span>{t('admin.tabOrders')}</span>
                     </button>
 
                     <button
                       onClick={() => setAdminSubTab('tests')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'tests'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'tests'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <FlaskConical className="h-3.5 w-3.5" />
-                      <span>Blood Test Catalogue</span>
+                      <span>{t('admin.tabTests')}</span>
                     </button>
 
                     <button
                       onClick={() => setAdminSubTab('analytics')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'analytics'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'analytics'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <TrendingUp className="h-3.5 w-3.5" />
-                      <span>Sales & Profit Analytics</span>
+                      <span>{t('admin.tabAnalytics')}</span>
                     </button>
 
                     <button
                       onClick={() => setAdminSubTab('location')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'location'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'location'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <MapPin className="h-3.5 w-3.5" />
-                      <span>Lab Coordinates & Map Settings</span>
+                      <span>{t('admin.tabLocation')}</span>
                     </button>
 
                     <button
                       onClick={() => setAdminSubTab('patients')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'patients'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'patients'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <Users className="h-3.5 w-3.5" />
-                      <span>Patients Directory</span>
+                      <span>{t('admin.tabPatients')}</span>
                     </button>
 
                     <button
                       onClick={() => setAdminSubTab('offers')}
-                      className={`px-4 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full ${
+                      aria-pressed={adminSubTab === 'offers'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
                         adminSubTab === 'offers'
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>Festival Offers</span>
+                      <span>{t('admin.tabOffers')}</span>
                     </button>
                   </div>
 
@@ -2927,21 +3023,21 @@ export default function App() {
                         
                         {/* Bookings table */}
                         <div className="lg:col-span-8 bg-slate-900 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl space-y-4">
-                          <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-850 flex items-center justify-between">
-                            <h3 className="font-bold text-slate-200 text-sm">Laboratory Slots Tracker & Workflow Management</h3>
-                            <span className="text-[10px] text-slate-500 font-mono">Slot limits: set in the panel below</span>
+                          <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-850 flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-bold text-slate-200 text-sm">{t('admin.ordersTitle')}</h3>
+                            <span className="text-[11px] text-slate-500 font-mono">{t('admin.ordersHint')}</span>
                           </div>
 
                           <div className="overflow-x-auto text-xs text-slate-350">
                             <table className="w-full text-left border-collapse">
                               <thead>
                                 <tr className="border-b border-slate-850 bg-slate-950/20 text-slate-500 font-bold uppercase tracking-wider">
-                                  <th className="p-4">Reference ID</th>
-                                  <th className="p-4">Patient Name</th>
-                                  <th className="p-4">Diagnostic Panels</th>
-                                  <th className="p-4">Appointed Date / Time</th>
-                                  <th className="p-4">Consolidated Price</th>
-                                  <th className="p-4">Technician status</th>
+                                  <th className="p-4">{t('admin.colRef')}</th>
+                                  <th className="p-4">{t('admin.colPatient')}</th>
+                                  <th className="p-4">{t('admin.colPanels')}</th>
+                                  <th className="p-4">{t('admin.colDateTime')}</th>
+                                  <th className="p-4">{t('admin.colPrice')}</th>
+                                  <th className="p-4">{t('admin.colStatus')}</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-850">
@@ -2957,7 +3053,7 @@ export default function App() {
                                             ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/20'
                                             : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20'
                                         }`}>
-                                          {bk.visitType === 'lab_visit' ? '🏥 Lab Walk-in' : '🏠 Home collection'}
+                                          {bk.visitType === 'lab_visit' ? t('admin.labWalkIn') : t('admin.homeCollection')}
                                         </span>
                                         {bk.visitType !== 'lab_visit' && (() => {
                                           const profile = adminPatients.find(p => p.id === bk.patientId);
@@ -3003,7 +3099,7 @@ export default function App() {
                                                   : 'bg-emerald-500'
                                             }`} />
                                             <span className="text-[9px] text-slate-400 font-bold tracking-tight">
-                                              {countBooked}/{maxLimit} filled ({remainingSlots} remaining)
+                                              {t('admin.filled', { booked: countBooked, max: maxLimit, remaining: remainingSlots })}
                                             </span>
                                           </div>
                                         );
@@ -3013,6 +3109,7 @@ export default function App() {
                                     <td className="p-4">
                                       <div className="flex flex-col gap-1.5 min-w-[125px]">
                                         <select
+                                          aria-label={t('admin.colStatus')}
                                           value={bk.status}
                                           onChange={(e) => handleUpdateBookingStatus(bk.id, e.target.value)}
                                           className={`px-2 py-1 text-[11px] font-semibold tracking-wide border rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-950 text-slate-100 ${
@@ -3023,12 +3120,12 @@ export default function App() {
                                             'text-rose-450 border-rose-900/40'
                                           }`}
                                         >
-                                          <option value="pending">Pending</option>
-                                          <option value="confirmed">Confirmed Slot</option>
-                                          <option value="sample_collected">Sample Collected</option>
-                                          <option value="report_uploaded">Report Uploaded</option>
-                                          <option value="completed">Completed Session</option>
-                                          <option value="cancelled">Cancelled</option>
+                                          <option value="pending">{t('admin.optPending')}</option>
+                                          <option value="confirmed">{t('admin.optConfirmed')}</option>
+                                          <option value="sample_collected">{t('admin.optSample')}</option>
+                                          <option value="report_uploaded">{t('admin.optReport')}</option>
+                                          <option value="completed">{t('admin.optCompleted')}</option>
+                                          <option value="cancelled">{t('admin.optCancelled')}</option>
                                         </select>
  
                                         {bk.status === 'pending' && (
@@ -3047,7 +3144,7 @@ export default function App() {
                                                     ? 'bg-rose-500/10 border-rose-500/30 text-rose-400' 
                                                     : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                                                 }`}>
-                                                  {remainingSlots === 0 ? '⚠️ Fully Booked' : `${remainingSlots} slots free to accept`}
+                                                  {remainingSlots === 0 ? t('admin.fullyBooked') : t('admin.freeToAccept', { count: remainingSlots })}
                                                 </div>
                                               );
                                             })()}
@@ -3056,13 +3153,13 @@ export default function App() {
                                                 onClick={() => handleUpdateBookingStatus(bk.id, 'confirmed')}
                                                 className="flex-1 py-1.5 bg-emerald-500/20 border border-emerald-500/30 hover:bg-emerald-500 hover:text-slate-950 text-[10px] font-bold text-emerald-400 rounded transition cursor-pointer"
                                               >
-                                                Accept
+                                                {t('admin.accept')}
                                               </button>
                                               <button
                                                 onClick={() => handleUpdateBookingStatus(bk.id, 'cancelled')}
                                                 className="flex-1 py-1.5 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500 hover:text-white text-[10px] font-medium text-rose-400 rounded transition cursor-pointer"
                                               >
-                                                Decline
+                                                {t('admin.decline')}
                                               </button>
                                             </div>
                                           </div>
@@ -3080,7 +3177,7 @@ export default function App() {
                                             className="w-full py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] rounded flex items-center justify-center gap-1 transition cursor-pointer"
                                           >
                                             <Upload className="h-3 w-3" />
-                                            <span>Attach Report</span>
+                                            <span>{t('admin.attachReport')}</span>
                                           </button>
                                         )}
                                       </div>
@@ -3097,19 +3194,20 @@ export default function App() {
                           <div className="space-y-1">
                             <h3 className="font-bold text-slate-200 text-sm flex items-center gap-1.5">
                               <Upload className="h-4.5 w-4.5 text-emerald-400" />
-                              <span>Publish Pathology PDF</span>
+                              <span>{t('admin.publishTitle')}</span>
                             </h3>
-                            <p className="text-[10px] text-slate-500">Attach processed clinical parameters to bookings instantly</p>
+                            <p className="text-[11px] text-slate-500">{t('admin.publishSubtitle')}</p>
                           </div>
 
                           <form onSubmit={handleUploadReport} className="space-y-4 text-slate-350 select-none">
                             <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Search Patient Booking *</label>
+                              <label htmlFor="report-booking-search" className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">{t('admin.searchBooking')}</label>
                               
                               {/* Search text box inside publishing layout */}
                               <input
+                                id="report-booking-search"
                                 type="text"
-                                placeholder="Type patient name, date or ID..."
+                                placeholder={t('admin.searchBookingPlaceholder')}
                                 value={reportSearch}
                                 onChange={(e) => setReportSearch(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 placeholder-slate-650"
@@ -3127,7 +3225,7 @@ export default function App() {
                                   if (filtered.length === 0) {
                                     return (
                                       <div className="p-3 text-center text-slate-600">
-                                        No matching pending bookings found
+                                        {t('admin.noPending')}
                                       </div>
                                     );
                                   }
@@ -3150,10 +3248,10 @@ export default function App() {
                                       >
                                         <div className="flex justify-between font-bold">
                                           <span>{bk.patientName}</span>
-                                          <span className="font-mono text-[9px] opacity-60">ID: {bk.id.slice(0, 6)}</span>
+                                          <span className="font-mono text-[10px] opacity-60">{t('admin.idShort', { id: bk.id.slice(0, 6) })}</span>
                                         </div>
                                         <div className="flex items-center gap-1.5 text-[9px] text-slate-450">
-                                          <span>Slot: {bk.appointmentTime}</span>
+                                          <span>{t('admin.slot', { time: bk.appointmentTime })}</span>
                                           <span>•</span>
                                           <span className="font-mono">{bk.appointmentDate}</span>
                                         </div>
@@ -3166,13 +3264,13 @@ export default function App() {
                               {/* Selected indicator check badge */}
                               {adminReportBookingId && (
                                 <div className="mt-2 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-[10px] text-emerald-400 flex items-center justify-between">
-                                  <span>Selected Booking ID: <strong className="font-mono">{adminReportBookingId.slice(0, 8)}...</strong></span>
+                                  <span>{t('admin.selectedBooking')}<strong className="font-mono">{adminReportBookingId.slice(0, 8)}...</strong></span>
                                   <button
                                     type="button"
                                     onClick={() => setAdminReportBookingId('')}
                                     className="text-[9px] font-bold text-rose-400 hover:text-rose-350 hover:underline transition ml-2"
                                   >
-                                    Clear Selection
+                                    {t('admin.clearSelection')}
                                   </button>
                                 </div>
                               )}
@@ -3187,21 +3285,22 @@ export default function App() {
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Generated PDF File Name</label>
+                              <label htmlFor="report-file-name" className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">{t('admin.fileName')}</label>
                               <input
+                                id="report-file-name"
                                 type="text"
                                 value={adminReportFileName}
                                 onChange={(e) => setAdminReportFileName(e.target.value)}
-                                placeholder="e.g. Piyush_Yadav_CBC_Report.pdf"
+                                placeholder={t('admin.fileNamePlaceholder')}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono"
                               />
                             </div>
 
                             {/* Beautiful Drag & Drop / Select File Selector */}
                             <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">
-                                Select or Upload Pathology PDF File
-                              </label>
+                              <p className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">
+                                {t('admin.uploadLabel')}
+                              </p>
                               
                               <div 
                                 className="relative flex flex-col items-center justify-center border-2 border-dashed border-slate-805 hover:border-emerald-500/50 rounded-2xl p-5 bg-slate-950 text-center transition-all cursor-pointer group hover:bg-slate-920"
@@ -3231,14 +3330,14 @@ export default function App() {
                                 
                                 {adminReportFileUrl && adminReportFileUrl !== 'DATA_64_PDF_ENCODED_CLINICAL_VALUES' ? (
                                   <div className="space-y-1">
-                                    <p className="text-xs text-emerald-400 font-bold font-mono">✓ PDF / Image Loaded</p>
+                                    <p className="text-xs text-emerald-400 font-bold font-mono">{t('admin.fileLoaded')}</p>
                                     <p className="text-[10px] text-slate-400 truncate max-w-[220px] font-semibold">{adminReportFileName}</p>
-                                    <p className="text-[9px] text-slate-500 italic lowercase font-mono">Size: ~{(adminReportFileUrl.length / 1024).toFixed(1)} KB (Encoded)</p>
+                                    <p className="text-[10px] text-slate-500 italic font-mono">{t('admin.fileSize', { kb: (adminReportFileUrl.length / 1024).toFixed(1) })}</p>
                                   </div>
                                 ) : (
                                   <div className="space-y-0.5">
-                                    <p className="text-xs text-slate-400 font-bold">Choose a file or drag here</p>
-                                    <p className="text-[10px] text-slate-600">Accepts PDF, PNG, JPG pathology scans</p>
+                                    <p className="text-xs text-slate-400 font-bold">{t('admin.chooseFile')}</p>
+                                    <p className="text-[11px] text-slate-500">{t('admin.fileTypes')}</p>
                                   </div>
                                 )}
                               </div>
@@ -3248,7 +3347,7 @@ export default function App() {
                               type="submit"
                               className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-450 border border-emerald-400 text-slate-950 text-xs font-extrabold rounded-xl transition duration-200 mt-4"
                             >
-                              Publish pathology biomarkers
+                              {t('admin.publish')}
                             </button>
                           </form>
                         </div>
@@ -3259,18 +3358,18 @@ export default function App() {
                             <div className="space-y-1">
                               <h3 className="font-bold text-slate-200 text-sm flex items-center gap-1.5 text-rose-450">
                                 <span className="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
-                                <span>Set Slots / Freeze Time Intervals</span>
+                                <span>{t('admin.slotsTitle')}</span>
                               </h3>
-                              <p className="text-[10px] text-slate-500">Use - and + to change how many patients each time slot accepts. Tap a slot to freeze it.</p>
+                              <p className="text-[11px] text-slate-500">{t('admin.slotsHint')}</p>
                             </div>
                             <span className="w-fit rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[9px] font-bold uppercase tracking-widest text-slate-500">
-                              Slot availability control
+                              {t('admin.slotsBadge')}
                             </span>
                           </div>
 
                           <div className="grid grid-cols-1 gap-5 text-xs select-none xl:grid-cols-12">
                             <div className="space-y-1.5 xl:col-span-4">
-                              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-500">1. Choose Date Constraint</label>
+                              <p className="block text-[11px] font-bold uppercase tracking-widest text-slate-400">{t('admin.dateConstraint')}</p>
                               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
                                 <button
                                   type="button"
@@ -3281,7 +3380,7 @@ export default function App() {
                                       : 'bg-slate-950 hover:bg-slate-900 border-slate-850 text-slate-400'
                                   }`}
                                 >
-                                  Any Date (Global)
+                                  {t('admin.anyDate')}
                                 </button>
                                 <input
                                   type="date"
@@ -3293,7 +3392,7 @@ export default function App() {
                             </div>
 
                             <div className="space-y-2 border-t border-slate-850 pt-3.5 xl:col-span-8 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
-                              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">2. Active Time Slots Selection</label>
+                              <p className="block text-[11px] font-bold uppercase tracking-widest text-slate-400">{t('admin.activeSlots')}</p>
                               
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                                 {SLOT_TIMES.map((slot) => {
@@ -3312,25 +3411,25 @@ export default function App() {
                                     >
                                       <div className="min-w-0 space-y-0.5">
                                         <p className="font-extrabold text-[11px] font-mono">{slot}</p>
-                                        <p className="text-[9px] text-slate-500">
-                                          {isFrozen ? '⚠️ Currently Frozen / Saved Unavailable' : '✅ Active & Open for Patient bookings'}
+                                        <p className="text-[10px] text-slate-500">
+                                          {isFrozen ? t('admin.slotFrozenNote') : t('admin.slotOpenNote')}
                                         </p>
                                         <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 pt-1.5 cursor-default">
-                                          <span className="text-[10px] font-bold text-slate-400">Slots:</span>
+                                          <span className="text-[11px] font-bold text-slate-400">{t('admin.slotsLabel')}</span>
                                           <button
                                             type="button"
-                                            aria-label={`Decrease slots for ${slot}`}
+                                            aria-label={t('admin.decrease', { slot })}
                                             disabled={capacity <= 1}
                                             onClick={() => handleSetSlotCapacity(slotKey, capacity - 1)}
-                                            className="h-6 w-6 rounded-md border border-slate-700 bg-slate-900 text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            className="h-8 w-8 rounded-md border border-slate-700 bg-slate-900 text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                           >-</button>
                                           <span className="min-w-5 text-center font-mono font-bold text-sm text-emerald-400">{capacity}</span>
                                           <button
                                             type="button"
-                                            aria-label={`Increase slots for ${slot}`}
+                                            aria-label={t('admin.increase', { slot })}
                                             disabled={capacity >= MAX_SLOT_CAPACITY}
                                             onClick={() => handleSetSlotCapacity(slotKey, capacity + 1)}
-                                            className="h-6 w-6 rounded-md border border-slate-700 bg-slate-900 text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            className="h-8 w-8 rounded-md border border-slate-700 bg-slate-900 text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                           >+</button>
                                         </div>
                                       </div>
@@ -3339,7 +3438,7 @@ export default function App() {
                                           ? 'bg-rose-500/10 border-rose-500 text-rose-400'
                                           : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                                       }`}>
-                                        {isFrozen ? 'Frozen' : 'Open'}
+                                        {isFrozen ? t('admin.frozen') : t('admin.open')}
                                       </span>
                                     </div>
                                   );
@@ -3355,49 +3454,51 @@ export default function App() {
                     {adminSubTab === 'tests' && (
                       <div className="bg-slate-900 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl w-full">
                         <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-850 flex items-center justify-between">
-                          <h3 className="font-bold text-slate-200 text-sm">Synchronized Catalog List</h3>
-                          <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Prices (Base cost vs. Patient fee)</span>
+                          <h3 className="font-bold text-slate-200 text-sm">{t('admin.catalogTitle')}</h3>
+                          <span className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider">{t('admin.catalogHint')}</span>
                         </div>
 
                         <div className="overflow-x-auto scrollbar-thin scrollbar-track-slate-950 scrollbar-thumb-slate-800">
                           <div className="divide-y divide-slate-850 overflow-y-auto max-h-[600px] min-w-[700px]">
-                             {tests.map((t) => (
-                               <div key={t.id} className="p-4 flex items-center justify-between gap-6 hover:bg-slate-850/20 transition-all text-xs">
+                             {tests.map((test) => (
+                               <div key={test.id} className="p-4 flex items-center justify-between gap-6 hover:bg-slate-850/20 transition-all text-xs">
                                  <div className="space-y-1 flex-1">
-                                   <h4 className="font-extrabold text-slate-200 text-sm">{t.testName}</h4>
+                                   <h4 className="font-extrabold text-slate-200 text-sm">{test.testName}</h4>
                                    <p className="text-[10px] text-slate-500 flex flex-wrap gap-1.5 items-center leading-relaxed">
-                                     <span className="inline-block px-1.5 py-0.5 rounded bg-slate-950 font-black uppercase text-[8px] tracking-wider text-emerald-400 border border-slate-850">{t.category}</span>
-                                     <span>Specimen: <strong className="text-slate-400">{t.sampleType}</strong></span>
+                                     <span className="inline-block px-1.5 py-0.5 rounded bg-slate-950 font-black uppercase text-[9px] tracking-wider text-emerald-400 border border-slate-850">{test.category}</span>
+                                     <span>{t('admin.specimen')}<strong className="text-slate-400">{test.sampleType}</strong></span>
                                      <span>•</span>
-                                     <span>TAT: <strong className="text-slate-400">{t.reportTime}</strong></span>
+                                     <span>{t('admin.tat')}<strong className="text-slate-400">{test.reportTime}</strong></span>
                                    </p>
                                  </div>
 
                                  <div className="flex items-center gap-6 shrink-0">
                                    <div className="text-right font-mono text-[11px] space-y-0.5">
-                                     <p className="text-slate-500">Base Cost: <strong className="text-slate-350">₹{t.basePrice}</strong></p>
-                                     <p className="text-emerald-400 font-extrabold text-xs">Offer Fee: ₹{t.sellingPrice}</p>
-                                     {!!t.pricing?.discountPercent && (
-                                       <p className="text-amber-300 text-[10px] font-semibold">Festival price: ₹{t.pricing.finalPrice} ({t.pricing.discountPercent}% off)</p>
+                                     <p className="text-slate-500">{t('admin.baseCost')}<strong className="text-slate-350">₹{test.basePrice}</strong></p>
+                                     <p className="text-emerald-400 font-extrabold text-xs">{t('admin.offerFee', { price: test.sellingPrice })}</p>
+                                     {!!test.pricing?.discountPercent && (
+                                       <p className="text-amber-300 text-[11px] font-semibold">{t('admin.festivalPrice', { price: test.pricing.finalPrice, percent: test.pricing.discountPercent })}</p>
                                      )}
-                                     <p className="text-teal-400 text-[10px] font-semibold">Profit: ₹{t.sellingPrice - t.basePrice}</p>
+                                     <p className="text-teal-400 text-[11px] font-semibold">{t('admin.profit', { amount: test.sellingPrice - test.basePrice })}</p>
                                    </div>
 
                                    <div className="flex gap-1.5 shrink-0">
                                      <button
                                        onClick={() => {
-                                         setTestToEdit(t);
+                                         setTestToEdit(test);
                                          setIsTestFormOpen(true);
                                        }}
                                        className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition cursor-pointer"
-                                       title="Edit specifications"
+                                       title={t('admin.editTest')}
+                                       aria-label={`${t('admin.editTest')}: ${test.testName}`}
                                      >
                                        <Edit3 className="h-4 w-4" />
                                      </button>
                                      <button
-                                       onClick={() => handleDeleteTest(t.id)}
+                                       onClick={() => handleDeleteTest(test.id)}
                                        className="p-2 bg-rose-500/15 hover:bg-rose-500/30 rounded-lg text-rose-400 transition cursor-pointer"
-                                       title="Delete test"
+                                       title={t('admin.deleteTest')}
+                                       aria-label={`${t('admin.deleteTest')}: ${test.testName}`}
                                      >
                                        <Trash2 className="h-4 w-4" />
                                      </button>
@@ -3430,24 +3531,24 @@ export default function App() {
                               {/* Analytics Specific Mini KPI */}
                               <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
                                 <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl">
-                                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Total Revenue</p>
+                                  <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.kpiRevenue')}</p>
                                   <p className="text-2xl font-black text-emerald-400 font-mono mt-1">₹{totalRevenue}</p>
-                                  <p className="text-[10px] text-slate-500 mt-0.5">all active slots booked</p>
+                                  <p className="text-[11px] text-slate-500 mt-0.5">{t('admin.kpiRevenueNote')}</p>
                                 </div>
                                 <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl">
-                                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Consolidated Base Cost</p>
+                                  <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.kpiCost')}</p>
                                   <p className="text-2xl font-black text-slate-300 font-mono mt-1">₹{totalCost}</p>
-                                  <p className="text-[10px] text-slate-500 mt-0.5">equipment & chemical reagents</p>
+                                  <p className="text-[11px] text-slate-500 mt-0.5">{t('admin.kpiCostNote')}</p>
                                 </div>
                                 <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl">
-                                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Administrative Profit</p>
+                                  <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.kpiProfit')}</p>
                                   <p className="text-2xl font-black text-teal-400 font-mono mt-1">₹{netProfitVal}</p>
-                                  <p className="text-[10px] text-emerald-500 font-bold mt-0.5">net profit on Yadav clinic</p>
+                                  <p className="text-[11px] text-emerald-500 font-bold mt-0.5">{t('admin.kpiProfitNote')}</p>
                                 </div>
                                 <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl">
-                                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Overall Profit Margin</p>
+                                  <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('admin.kpiMargin')}</p>
                                   <p className="text-2xl font-black text-amber-500 font-mono mt-1">{profitMarginPercent}%</p>
-                                  <p className="text-[10px] text-slate-500 mt-0.5">averaged across central panel</p>
+                                  <p className="text-[11px] text-slate-500 mt-0.5">{t('admin.kpiMarginNote')}</p>
                                 </div>
                               </div>
 
@@ -3457,21 +3558,22 @@ export default function App() {
                                 {/* A. Monthly visual bar graph */}
                                 <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
                                   <div>
-                                    <h4 className="font-extrabold text-slate-200 text-sm">Monthly Diagnostics Revenue vs. Net Profit (2026)</h4>
-                                    <p className="text-[10px] text-slate-500">Emerald column: Gross Sales. Teal column: Clinic Net Profit.</p>
+                                    <h4 className="font-extrabold text-slate-200 text-sm">{t('admin.monthlyTitle', { year: 2026 })}</h4>
+                                    <p className="text-[11px] text-slate-500">{t('admin.monthlyLegend')}</p>
                                   </div>
 
                                   <div className="h-60 flex items-end justify-between gap-1 pt-6 border-b border-slate-800 pb-2 relative">
                                     {monthlyChartData.map((m, idx) => {
+                                      const monthLabel = monthShortNames(i18n.language)[idx];
                                       const revHeight = (m.revenue / maxMonthlyVal) * 100;
                                       const profHeight = (m.profit / maxMonthlyVal) * 100;
                                       return (
                                         <div key={idx} className="flex-1 flex flex-col items-center group relative h-full justify-end">
                                           {/* Tooltip on Hover */}
                                           <div className="absolute bottom-full mb-2 bg-slate-950 border border-slate-800 text-[10px] p-2 rounded-lg pointer-events-none opacity-0 group-hover:opacity-100 transition duration-200 z-10 w-28 text-center text-slate-300">
-                                            <p className="font-bold text-slate-100">{m.month} 2026</p>
-                                            <p className="text-emerald-400 mt-1">Revenue: ₹{m.revenue}</p>
-                                            <p className="text-teal-400">Profit: ₹{m.profit}</p>
+                                            <p className="font-bold text-slate-100">{monthLabel} 2026</p>
+                                            <p className="text-emerald-400 mt-1">{t('admin.revenue', { amount: m.revenue })}</p>
+                                            <p className="text-teal-400">{t('admin.profitTip', { amount: m.profit })}</p>
                                           </div>
 
                                           <div className="w-full flex items-end justify-center gap-0.5 h-full">
@@ -3484,7 +3586,7 @@ export default function App() {
                                               className="w-2.5 bg-teal-400 rounded-t-sm transition-all duration-300 group-hover:brightness-110"
                                             />
                                           </div>
-                                          <span className="text-[10px] text-slate-500 mt-2 font-mono">{m.month}</span>
+                                          <span className="text-[10px] text-slate-500 mt-2 font-mono">{monthLabel}</span>
                                         </div>
                                       );
                                     })}
@@ -3494,8 +3596,8 @@ export default function App() {
                                 {/* B. Yearly comparisons charts */}
                                 <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
                                   <div>
-                                    <h4 className="font-extrabold text-slate-200 text-sm">Yearly Diagnostic Sales & Accumulation Comparison</h4>
-                                    <p className="text-[10px] text-slate-500">Gross annual earnings vs. net operational profitability</p>
+                                    <h4 className="font-extrabold text-slate-200 text-sm">{t('admin.yearlyTitle')}</h4>
+                                    <p className="text-[11px] text-slate-500">{t('admin.yearlyLegend')}</p>
                                   </div>
 
                                   <div className="h-60 flex items-end justify-around gap-4 pt-6 border-b border-slate-800 pb-2 relative">
@@ -3506,10 +3608,10 @@ export default function App() {
                                         <div key={idx} className="w-24 flex flex-col items-center group relative h-full justify-end">
                                           {/* Tooltip on Hover */}
                                           <div className="absolute bottom-full mb-1 bg-slate-950 border border-slate-800 text-[10px] p-2 rounded-lg pointer-events-none opacity-0 group-hover:opacity-100 transition duration-200 z-10 w-32 text-center text-slate-300">
-                                            <p className="font-bold text-slate-100">Year {y.year}</p>
-                                            <p className="text-emerald-400 mt-1">Earnings: ₹{y.revenue}</p>
-                                            <p className="text-teal-400">Net Profit: ₹{y.profit}</p>
-                                            <p className="text-xs text-slate-500 font-mono mt-0.5">Cost: ₹{y.cost}</p>
+                                            <p className="font-bold text-slate-100">{t('admin.year', { year: y.year })}</p>
+                                            <p className="text-emerald-400 mt-1">{t('admin.earnings', { amount: y.revenue })}</p>
+                                            <p className="text-teal-400">{t('admin.netProfit', { amount: y.profit })}</p>
+                                            <p className="text-xs text-slate-500 font-mono mt-0.5">{t('admin.cost', { amount: y.cost })}</p>
                                           </div>
 
                                           <div className="w-full flex items-end justify-center gap-1 h-full">
@@ -3534,18 +3636,18 @@ export default function App() {
                               {/* Breakdown table list of bookings details */}
                               <div className="bg-slate-900 border border-slate-800/80 rounded-2xl overflow-hidden text-xs">
                                 <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-850">
-                                  <h4 className="font-semibold text-slate-200">Revenue & Profit Margins per Pathology Booking</h4>
+                                  <h4 className="font-semibold text-slate-200">{t('admin.breakdownTitle')}</h4>
                                 </div>
                                 <div className="overflow-x-auto">
                                   <table className="w-full min-w-[600px] text-left font-medium text-slate-300">
                                     <thead className="bg-slate-950/20 text-slate-500 uppercase tracking-widest text-[9px] border-b border-slate-850">
                                       <tr>
-                                        <th className="p-3">Reference ID</th>
-                                        <th className="p-3">Patient Name</th>
-                                        <th className="p-3">Date</th>
-                                        <th className="p-3">Gross Selling Price</th>
-                                        <th className="p-3">Estimated Base Cost</th>
-                                        <th className="p-3 text-right">Net Profit</th>
+                                        <th className="p-3">{t('admin.colRef')}</th>
+                                        <th className="p-3">{t('admin.colPatient')}</th>
+                                        <th className="p-3">{t('admin.colDate')}</th>
+                                        <th className="p-3">{t('admin.colGross')}</th>
+                                        <th className="p-3">{t('admin.colBase')}</th>
+                                        <th className="p-3 text-right">{t('admin.colNet')}</th>
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-850">
@@ -3571,7 +3673,7 @@ export default function App() {
                               {/* Monthly Booking counter indicator card at the last of the page */}
                               {(() => {
                                 const curDate = new Date();
-                                const currentMonthName = curDate.toLocaleString('default', { month: 'long' });
+                                const currentMonthName = formatDate(curDate, i18n.language, { month: 'long', year: 'numeric' });
                                 const currentMonthNum = String(curDate.getMonth() + 1).padStart(2, '0');
                                 const currentYearNum = String(curDate.getFullYear());
                                 const isCurrentMonthBooking = (dStr: string) => {
@@ -3585,13 +3687,13 @@ export default function App() {
                                     <div className="space-y-1 text-center md:text-left">
                                       <div className="flex items-center justify-center md:justify-start gap-2">
                                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                        <h4 className="font-extrabold text-slate-100 text-sm">Monthly Bookings Ledger</h4>
+                                        <h4 className="font-extrabold text-slate-100 text-sm">{t('admin.ledgerTitle')}</h4>
                                       </div>
-                                      <p className="text-[11px] text-slate-400">Showing live active booking volume for <span className="text-emerald-400 font-bold font-mono">{currentMonthName} {currentYearNum}</span>. This list automatically rolls over to 0 as the month expires. All clinical data archives remain fully stored in the central index database.</p>
+                                      <p className="text-xs text-slate-400">{t('admin.ledgerText', { month: currentMonthName })}</p>
                                     </div>
                                     <div className="bg-emerald-500/10 border border-emerald-500/20 px-8 py-4 rounded-xl text-center min-w-[180px]">
                                       <div className="text-3xl font-black text-emerald-400 font-mono">{currentMonthBookingsCount}</div>
-                                      <div className="text-[9px] text-slate-450 uppercase tracking-widest font-mono mt-1 font-bold">Bookings This Month</div>
+                                      <div className="text-[10px] text-slate-400 uppercase tracking-widest font-mono mt-1 font-bold">{t('admin.ledgerCount')}</div>
                                     </div>
                                   </div>
                                 );
@@ -3609,15 +3711,16 @@ export default function App() {
                         {/* Editor inputs */}
                         <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
                           <div>
-                            <h3 className="font-extrabold text-slate-200 text-sm">Configure Central Coordinates</h3>
-                            <p className="text-[10px] text-slate-500 mt-1">Updates values live on Google Maps and patients coordinates screens</p>
+                            <h3 className="font-extrabold text-slate-200 text-sm">{t('admin.locTitle')}</h3>
+                            <p className="text-[11px] text-slate-500 mt-1">{t('admin.locSubtitle')}</p>
                           </div>
 
                           <form onSubmit={handleUpdateLabInfo} className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-300">
                             <div className="space-y-1.5 md:col-span-2">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Diagnostics Lab Name</label>
+                              <label htmlFor="lab-name" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labName')}</label>
                               <input
                                 type="text"
+                                id="lab-name"
                                 value={labName}
                                 onChange={(e) => setLabName(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200"
@@ -3626,9 +3729,10 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5 md:col-span-2">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Physical Address Location</label>
+                              <label htmlFor="lab-address" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labAddress')}</label>
                               <input
                                 type="text"
+                                id="lab-address"
                                 value={labAddress}
                                 onChange={(e) => setLabAddress(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200"
@@ -3637,9 +3741,10 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Support Phone</label>
+                              <label htmlFor="lab-phone" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labPhone')}</label>
                               <input
                                 type="text"
+                                id="lab-phone"
                                 value={labPhone}
                                 onChange={(e) => setLabPhone(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200"
@@ -3648,9 +3753,10 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Clinic Contact Email</label>
+                              <label htmlFor="lab-email" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labEmail')}</label>
                               <input
                                 type="email"
+                                id="lab-email"
                                 value={labEmail}
                                 onChange={(e) => setLabEmail(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200"
@@ -3659,9 +3765,10 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5 md:col-span-2">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Operating Hours Spectrum</label>
+                              <label htmlFor="lab-hours" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labHours')}</label>
                               <input
                                 type="text"
+                                id="lab-hours"
                                 value={labOpeningHours}
                                 onChange={(e) => setLabOpeningHours(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200"
@@ -3670,9 +3777,10 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5 md:col-span-2">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Google Maps Redirection Link</label>
+                              <label htmlFor="lab-map-link" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labMapLink')}</label>
                               <input
                                 type="text"
+                                id="lab-map-link"
                                 value={labGoogleMapLink}
                                 onChange={(e) => setLabGoogleMapLink(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200 font-mono"
@@ -3681,10 +3789,11 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Latitude coordinate</label>
+                              <label htmlFor="lab-lat" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labLat')}</label>
                               <input
                                 type="number"
                                 step="any"
+                                id="lab-lat"
                                 value={labLat}
                                 onChange={(e) => setLabLat(Number(e.target.value))}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200 font-mono"
@@ -3693,10 +3802,11 @@ export default function App() {
                             </div>
 
                             <div className="space-y-1.5">
-                              <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] font-mono">Longitude coordinate</label>
+                              <label htmlFor="lab-lng" className="block text-slate-400 font-bold uppercase tracking-wider text-[11px]">{t('admin.labLng')}</label>
                               <input
                                 type="number"
                                 step="any"
+                                id="lab-lng"
                                 value={labLng}
                                 onChange={(e) => setLabLng(Number(e.target.value))}
                                 className="w-full bg-slate-950 border border-slate-850 rounded-xl px-3 py-2 text-slate-200 font-mono"
@@ -3709,7 +3819,7 @@ export default function App() {
                                 type="submit"
                                 className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-xl transition cursor-pointer shadow shadow-emerald-500/10"
                               >
-                                Save Yadav Clinic Settings & Coords
+                                {t('admin.saveLab')}
                               </button>
                             </div>
                           </form>
@@ -3718,8 +3828,8 @@ export default function App() {
                         {/* Interactive live test map viewport */}
                         <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
                           <div>
-                            <h4 className="font-semibold text-slate-200 text-sm">Coordinates Preview Pane</h4>
-                            <p className="text-[10px] text-slate-500">Live preview of patient map with custom administrative coordinates</p>
+                            <h4 className="font-semibold text-slate-200 text-sm">{t('admin.previewTitle')}</h4>
+                            <p className="text-[11px] text-slate-500">{t('admin.previewSubtitle')}</p>
                           </div>
                           
                           <div className="border border-slate-850 rounded-xl overflow-hidden min-h-[300px]">
@@ -3739,19 +3849,19 @@ export default function App() {
                       <div className="bg-slate-900 border border-slate-800/80 p-6 rounded-2xl shadow-xl w-full space-y-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                           <div>
-                            <h3 className="font-extrabold text-slate-250 text-base">Patient Registrations Directory</h3>
-                            <p className="text-[11px] text-slate-500 mt-0.5">Directory list showing the most recent account registrations</p>
+                            <h3 className="font-extrabold text-slate-200 text-base">{t('admin.patientsTitle')}</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">{t('admin.patientsSubtitle')}</p>
                           </div>
                           <div className="bg-emerald-500/10 border border-emerald-500/20 px-4 py-2.5 rounded-xl text-center">
                             <span className="text-emerald-400 font-black text-lg font-mono">{adminPatients.length}</span>
-                            <span className="text-[9px] text-slate-400 uppercase font-mono tracking-widest block font-bold leading-none mt-1">Total Patients Registered</span>
+                            <span className="text-[10px] text-slate-400 uppercase font-mono tracking-widest block font-bold leading-none mt-1">{t('admin.patientsTotal')}</span>
                           </div>
                         </div>
 
                         <div>
                           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium mb-3">
                             <span className="w-1.5 h-1.5 bg-slate-400 rounded-full"></span>
-                            <span>Currently displaying the 10 latest registered profiles. Fully persisted in lab backend vault.</span>
+                            <span>{t('admin.patientsNote')}</span>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3760,11 +3870,12 @@ export default function App() {
                                 <span className="p-2.5 bg-slate-900 text-slate-400 border border-slate-800 rounded-lg shrink-0">
                                   <UserIcon className="h-4.5 w-4.5" />
                                 </span>
-                                <div className="text-xs space-y-1">
+                                <div className="text-xs space-y-1 min-w-0">
                                   <h4 className="font-bold text-slate-200">{pat.name}</h4>
-                                  <p className="text-slate-500 leading-none">{pat.email}</p>
+                                  <p className="text-slate-500 break-all">{pat.email}</p>
                                   <p className="text-slate-400 font-mono text-[10px] pt-1">{pat.phone}</p>
-                                  <p className="text-slate-500 text-[10px] italic">{pat.address || 'Address not registered'}</p>
+                                  <p className="text-slate-500 text-[11px] italic">{pat.address || t('admin.noAddress')}</p>
+                                  {pat.googleLinked && <p className="text-[10px] text-sky-400 font-semibold">{t('admin.googleLinked')}</p>}
                                 </div>
                               </div>
                             ))}
@@ -3788,27 +3899,27 @@ export default function App() {
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/80 p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="booking-success-title" className="w-full max-w-md max-h-full overflow-y-auto bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 text-center shadow-xl">
             <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
-            <h3 id="booking-success-title" className="mt-3 text-lg font-extrabold text-slate-100">Your Slot Is Booked!</h3>
-            <p className="mt-1 text-xs text-slate-400">Our team will contact you if anything is needed.</p>
+            <h3 id="booking-success-title" className="mt-3 text-lg font-extrabold text-slate-100">{t('bookingSuccess.title')}</h3>
+            <p className="mt-1 text-sm text-slate-400">{t('bookingSuccess.subtitle')}</p>
             {bookingPriceChanged && (
-              <p className="mt-2 text-xs text-amber-300">Prices changed while you were booking, for example because an offer ended. The total below is the price charged.</p>
+              <p className="mt-2 text-sm text-amber-300">{t('bookingSuccess.priceChanged')}</p>
             )}
 
-            <div className="mt-5 space-y-2 text-left text-xs bg-slate-950/50 border border-slate-800 rounded-xl p-4">
-              <p className="text-slate-300"><span className="text-slate-500">Tests: </span>{bookingSuccess.tests.map(t => t.testName).join(', ')}</p>
-              <p className="text-slate-300"><span className="text-slate-500">Date: </span>{bookingSuccess.appointmentDate}</p>
-              <p className="text-slate-300"><span className="text-slate-500">Time: </span>{bookingSuccess.appointmentTime}</p>
-              <p className="text-slate-300"><span className="text-slate-500">Visit: </span>{bookingSuccess.visitType === 'lab_visit' ? 'Walk-in at the lab' : 'Home sample collection'}</p>
+            <div className="mt-5 space-y-2 text-left text-sm bg-slate-950/50 border border-slate-800 rounded-xl p-4">
+              <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.tests')}</span>{bookingSuccess.tests.map(t => t.testName).join(', ')}</p>
+              <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.date')}</span>{formatDate(bookingSuccess.appointmentDate, i18n.language)}</p>
+              <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.time')}</span>{bookingSuccess.appointmentTime}</p>
+              <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.visit')}</span>{bookingSuccess.visitType === 'lab_visit' ? t('bookingSuccess.visitLab') : t('bookingSuccess.visitHome')}</p>
               {bookingSuccess.visitAddress && (
-                <p className="text-slate-300"><span className="text-slate-500">Address: </span>{bookingSuccess.visitAddress}, {bookingSuccess.visitArea} - {bookingSuccess.visitPincode}</p>
+                <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.address')}</span>{bookingSuccess.visitAddress}, {bookingSuccess.visitArea} - {bookingSuccess.visitPincode}</p>
               )}
               {(() => {
                 const savings = bookingSuccess.tests.reduce((acc, t) => acc + ((t.originalPrice ?? t.sellingPrice) - t.sellingPrice), 0);
                 return savings > 0 && (
-                  <p className="text-amber-300"><span className="text-slate-500">{bookingSuccess.offerName} savings: </span>-{formatRupees(savings)}</p>
+                  <p className="text-amber-300"><span className="text-slate-500">{t('bookingSuccess.savings', { offer: bookingSuccess.offerName })}</span>-{formatRupees(savings)}</p>
                 );
               })()}
-              <p className="text-slate-300"><span className="text-slate-500">Total: </span>₹{bookingSuccess.totalAmount}</p>
+              <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.total')}</span>₹{bookingSuccess.totalAmount}</p>
             </div>
 
             <button
@@ -3816,7 +3927,7 @@ export default function App() {
               onClick={() => { setBookingSuccess(null); setBookingPriceChanged(false); }}
               className="mt-5 w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-xl transition cursor-pointer"
             >
-              OK
+              {t('common.ok')}
             </button>
           </div>
         </div>
@@ -3827,43 +3938,43 @@ export default function App() {
         
         {/* Blood Test Specific parameters details modal */}
         {activeTest && (
-          <div id="diagnostics-test-details-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div id="diagnostics-test-details-modal" role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               className="w-full max-w-lg bg-slate-900 border border-slate-800 p-6 rounded-3xl space-y-6 shadow-2xl relative"
             >
-              <button onClick={() => setActiveTest(null)} className="absolute top-4 right-4 text-slate-400 hover:text-white px-2 py-1 select-none">
-                Close
+              <button onClick={() => setActiveTest(null)} className="absolute top-4 right-4 text-sm text-slate-400 hover:text-white px-2 py-1 select-none cursor-pointer">
+                {t('common.close')}
               </button>
               
               <div className="space-y-4">
                 <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full font-mono uppercase">
                   {activeTest.category}
                 </span>
-                <h3 className="text-xl font-bold text-slate-100">{activeTest.testName}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">{activeTest.description}</p>
+                <h3 className="text-xl font-bold text-slate-100 pr-14">{activeTest.testName}</h3>
+                <p className="text-sm text-slate-400 leading-relaxed">{activeTest.description}</p>
               </div>
 
-              <div className="p-4 bg-slate-950 rounded-2xl border border-slate-850/80 text-xs text-slate-300 space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Specimen Source:</span>
+              <div className="p-4 bg-slate-950 rounded-2xl border border-slate-850/80 text-sm text-slate-300 space-y-3">
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500 font-medium">{t('testDetails.specimen')}</span>
                   <span className="font-semibold text-slate-200">{activeTest.sampleType}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Turnaround Time (TAT):</span>
-                  <span className="font-semibold text-rose-450 text-slate-200">{activeTest.reportTime}</span>
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500 font-medium">{t('testDetails.tat')}</span>
+                  <span className="font-semibold text-slate-200 text-right">{activeTest.reportTime}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Required Preparation Instructions:</span>
-                  <span className="font-medium text-slate-400 max-w-[200px] text-right italic">{activeTest.preparationInstructions || 'None required.'}</span>
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500 font-medium">{t('testDetails.prep')}</span>
+                  <span className="font-medium text-slate-400 max-w-[220px] text-right italic">{activeTest.preparationInstructions || t('testDetails.prepNone')}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-900 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-900 pt-4">
                 <div>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Procedure Pricing</p>
+                  <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('testDetails.pricing')}</p>
                   <PriceTag pricing={getCurrentTest(activeTest).pricing} price={activeTest.sellingPrice} size="lg" />
                 </div>
 
@@ -3881,7 +3992,7 @@ export default function App() {
                     }`}
                   >
                     <ShoppingCart className="h-4 w-4" />
-                    <span>{cart.some(c => c.id === activeTest.id) ? 'Added' : 'Book Test Slot'}</span>
+                    <span>{cart.some(c => c.id === activeTest.id) ? t('common.added') : t('testDetails.book')}</span>
                   </button>
                 )}
               </div>
@@ -3921,6 +4032,7 @@ export default function App() {
             >
               <button 
                 onClick={() => setShowAdminPasscodeModal(false)}
+                aria-label={t('common.close')}
                 className="absolute top-4 right-4 text-slate-400 hover:text-slate-200 focus:outline-none text-sm font-semibold select-none cursor-pointer"
               >
                 ✕
@@ -3930,9 +4042,9 @@ export default function App() {
                 <div className="mx-auto h-12 w-12 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 border border-amber-500/25 mb-1 animate-pulse">
                   <Lock className="h-5 w-5" />
                 </div>
-                <h3 className="text-lg font-extrabold text-slate-100">Secured Gate Override Terminal</h3>
-                <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-                  A cryptographic verification layer is active. Enter the secure 4-digit administrative Gate Override Key.
+                <h3 className="text-lg font-extrabold text-slate-100">{t('auth.gateTitle')}</h3>
+                <p className="text-sm text-slate-400 leading-relaxed max-w-xs mx-auto">
+                  {t('auth.gateText')}
                 </p>
               </div>
 
@@ -3945,17 +4057,19 @@ export default function App() {
                     setAdminPasscode('');
                     setPasscodeError('');
                   } else {
-                    setPasscodeError('Invalid Gate override key code credentials.');
+                    setPasscodeError(t('auth.gateError'));
                   }
                 }}
                 className="space-y-4"
               >
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Gate Key override Passcode
+                  <label htmlFor="gate-passcode" className="block text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                    {t('auth.gateLabel')}
                   </label>
                   <input
+                    id="gate-passcode"
                     type="password"
+                    inputMode="numeric"
                     maxLength={10}
                     placeholder="••••"
                     value={adminPasscode}
@@ -3970,7 +4084,7 @@ export default function App() {
                 </div>
 
                 {passcodeError && (
-                  <p className="text-rose-500 text-[11px] font-semibold text-center select-none">
+                  <p role="alert" className="text-rose-500 text-xs font-semibold text-center select-none">
                     {passcodeError}
                   </p>
                 )}
@@ -3981,13 +4095,13 @@ export default function App() {
                     onClick={() => setShowAdminPasscodeModal(false)}
                     className="flex-1 py-2.5 px-4 bg-slate-850 hover:bg-slate-800 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer text-center"
                   >
-                    Abort Access
+                    {t('auth.gateAbort')}
                   </button>
                   <button
                     type="submit"
                     className="flex-1 py-2.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-450 text-slate-900 font-black text-xs rounded-xl transition hover:shadow-lg hover:shadow-emerald-500/10 cursor-pointer text-center"
                   >
-                    Override Code & Enter
+                    {t('auth.gateSubmit')}
                   </button>
                 </div>
               </form>
@@ -4005,15 +4119,15 @@ export default function App() {
               <Activity className="h-5 w-5 text-emerald-400 animate-pulse" />
               <span className="font-extrabold text-sm tracking-tight text-slate-100">YADAV HEALTH DIAGNOSTICS</span>
             </div>
-            <p className="text-slate-500">© 2026 Yadav Labs. Pathology & Diagnostics. All Rights Registered.</p>
+            <p className="text-slate-500">{t('footer.rights')}</p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-4.5 text-slate-500">
-            <button onClick={() => setView('home')} className="hover:text-slate-3 w-max cursor-pointer">Homepage Portal</button>
+          <div className="flex flex-wrap items-center justify-center gap-4.5 text-sm text-slate-500">
+            <button onClick={() => setView('home')} className="hover:text-slate-3 w-max cursor-pointer">{t('footer.home')}</button>
             <span>•</span>
-            <button onClick={() => setView('search')} className="hover:text-slate-3 w-max cursor-pointer">Procedure Directory</button>
+            <button onClick={() => setView('search')} className="hover:text-slate-3 w-max cursor-pointer">{t('footer.directory')}</button>
             <span>•</span>
-            <button onClick={() => setView('about')} className="hover:text-slate-3 w-max cursor-pointer">Lab Coordinates</button>
+            <button onClick={() => setView('about')} className="hover:text-slate-3 w-max cursor-pointer">{t('footer.coords')}</button>
           </div>
         </div>
       </footer>
