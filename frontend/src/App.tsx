@@ -4098,6 +4098,10 @@ export default function App() {
             <button onClick={() => setView('search')} className="hover:text-slate-3 w-max cursor-pointer">{t('footer.directory')}</button>
             <span>•</span>
             <button onClick={() => setView('about')} className="hover:text-slate-3 w-max cursor-pointer">{t('footer.coords')}</button>
+            <span>•</span>
+            <a href="/privacy.html" className="hover:text-slate-3 w-max">{t('footer.privacy')}</a>
+            <span>•</span>
+            <a href="/terms.html" className="hover:text-slate-3 w-max">{t('footer.terms')}</a>
           </div>
         </div>
       </footer>

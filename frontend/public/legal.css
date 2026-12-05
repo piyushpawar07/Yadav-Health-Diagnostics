@@ -1,0 +1,37 @@
+/* Shared style for privacy.html and terms.html. Uses system fonts so these pages load nothing from third parties. */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #020617;
+  color: #cbd5e1;
+  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+}
+header {
+  position: sticky; top: 0;
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 14px 20px;
+  background: rgba(2, 6, 23, 0.92);
+  border-bottom: 1px solid #1e293b;
+}
+.back { color: #34d399; font-weight: 700; text-decoration: none; }
+.back:hover { text-decoration: underline; }
+.lang { display: flex; gap: 8px; }
+.lang button {
+  min-height: 36px; padding: 6px 14px;
+  border: 1px solid #334155; border-radius: 10px;
+  background: #0f172a; color: #cbd5e1; font: inherit; font-size: 14px; cursor: pointer;
+}
+.lang button[aria-pressed="true"] { background: #10b981; border-color: #10b981; color: #020617; font-weight: 700; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; }
+h1 { color: #f1f5f9; font-size: 30px; line-height: 1.25; margin: 0 0 4px; }
+h2 { color: #f1f5f9; font-size: 19px; margin: 32px 0 8px; }
+.updated { color: #64748b; font-size: 14px; margin: 0 0 24px; }
+a { color: #34d399; }
+ul { padding-left: 22px; }
+li { margin: 6px 0; }
+li ul { margin-top: 6px; }
+strong { color: #e2e8f0; }
+.also { margin-top: 36px; padding-top: 16px; border-top: 1px solid #1e293b; }
+/* Without JavaScript both languages show, one after the other. */
+.js article[hidden] { display: none; }

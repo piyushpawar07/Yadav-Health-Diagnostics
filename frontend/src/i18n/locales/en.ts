@@ -707,6 +707,8 @@ const en = {
     home: 'Homepage Portal',
     directory: 'Procedure Directory',
     coords: 'Lab Coordinates',
+    privacy: 'Privacy Policy',
+    terms: 'Terms of Service',
   },
 };
 

@@ -705,6 +705,8 @@ const mr: TranslationResource = {
     home: 'मुख्यपृष्ठ',
     directory: 'चाचण्यांची यादी',
     coords: 'लॅबचा पत्ता',
+    privacy: 'गोपनीयता धोरण',
+    terms: 'सेवा अटी',
   },
 };
 
