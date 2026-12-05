@@ -1,6 +1,6 @@
-import dotenv from 'dotenv';
-// Load environment variables immediately
-dotenv.config();
+// Must be the first import: imports run before the code below them, so calling
+// dotenv.config() here would load .env after the other modules had already read it.
+import 'dotenv/config';
 
 import express from 'express';
 import cors from 'cors';
@@ -8,8 +8,20 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import apiRouter from './routes';
 import { initMongoDB } from './models/db';
+import { getJwtSecret } from './middlewares/authMiddleware';
+
+// Refuse to start without a strong secret, so no one can sign their own admin token
+try {
+  getJwtSecret();
+} catch (err: any) {
+  console.error(`[Yadav Labs Server] ${err.message}`);
+  process.exit(1);
+}
 
 const app = express();
+// Render sits behind one proxy. Without this, every visitor would share the proxy's IP address
+// and the login limits would lock out everyone at once.
+app.set('trust proxy', 1);
 const DEFAULT_PORT = Number(process.env.PORT || 3000);
 
 const allowedOrigins = [
@@ -49,8 +61,14 @@ initMongoDB();
 // 3. Integrate SPA interface serving or Dev pipeline middleware
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    const localWebsiteRoot = process.env.LOCAL_TEST_WEBSITE_ROOT;
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      ...(localWebsiteRoot && {
+        configFile: path.join(localWebsiteRoot, 'vite.config.ts'),
+        root: path.join(localWebsiteRoot, 'frontend'),
+        envDir: process.cwd(), // Test-data directory: do not load the production website's API address.
+      }),
+      server: { middlewareMode: true, ...(localWebsiteRoot && { hmr: false, ws: false as const }) },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -51,6 +51,41 @@ const getHomeVisitDetails = (body: any) => {
   };
 };
 
+// The lab works in Indian time, but the server clock (Render) runs in UTC
+const IST_OFFSET_MINUTES = 5.5 * 60;
+
+const nowInIndia = () => {
+  const ist = new Date(Date.now() + IST_OFFSET_MINUTES * 60 * 1000);
+  const date = `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`;
+  return { date, minutes: ist.getUTCHours() * 60 + ist.getUTCMinutes() };
+};
+
+// "09:00 AM - 11:00 AM" -> minutes after midnight at which the slot ends
+const slotEndMinutes = (slot: string) => {
+  const match = /-\s*(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(slot);
+  if (!match) return 0;
+  let hours = Number(match[1]) % 12;
+  if (match[3].toUpperCase() === 'PM') hours += 12;
+  return hours * 60 + Number(match[2]);
+};
+
+// Returns an error message, or null when the date and time can be booked
+const getSlotError = (appointmentDate: unknown, appointmentTime: unknown): string | null => {
+  const date = String(appointmentDate);
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    return 'Please choose a valid appointment date.';
+  }
+  if (!SLOT_TIMES.includes(String(appointmentTime))) {
+    return 'Please choose one of the listed time slots.';
+  }
+  const now = nowInIndia();
+  if (date < now.date || (date === now.date && now.minutes >= slotEndMinutes(String(appointmentTime)))) {
+    return 'This time slot has already passed. Please select a later time slot.';
+  }
+  return null;
+};
+
 // Handle bookings one at a time, so simultaneous requests cannot take the same slot
 // or create the same booking twice.
 let bookingQueue: Promise<unknown> = Promise.resolve();
@@ -70,6 +105,15 @@ const processBooking = async (req: any, res: any) => {
   
   if (!appointmentDate || !appointmentTime) {
     return res.status(400).json({ error: 'Preferred slot Date and Time are required.', code: 'BOOKING_SLOT_REQUIRED' });
+  }
+
+  const slotError = getSlotError(appointmentDate, appointmentTime);
+  if (slotError) {
+    return res.status(400).json({ error: slotError });
+  }
+
+  if (visitType !== undefined && visitType !== 'home_visit' && visitType !== 'lab_visit') {
+    return res.status(400).json({ error: 'Please choose home collection or lab visit.' });
   }
 
   const homeVisit = visitType === 'lab_visit' ? null : getHomeVisitDetails(req.body);

@@ -1,7 +1,9 @@
+import { readDbAsync } from '../models/db';
 import jwt from 'jsonwebtoken';
-import { JWT_SECRET, isTokenBlacklisted, BlacklistUnavailableError, SessionPayload } from '../services/tokenService';
+import { getJwtSecret, isTokenBlacklisted, BlacklistUnavailableError, SessionPayload } from '../services/tokenService';
 
-export { JWT_SECRET };
+// Re-exported so existing imports from this file keep working (server.ts checks it at start-up)
+export { getJwtSecret };
 
 export function getBearerToken(req: any): string | null {
   const authHeader = req.headers['authorization'];
@@ -18,7 +20,7 @@ export async function authenticateToken(req: any, res: any, next: any) {
 
   let payload: SessionPayload;
   try {
-    payload = jwt.verify(token, JWT_SECRET) as SessionPayload;
+    payload = jwt.verify(token, getJwtSecret()) as SessionPayload;
   } catch {
     return res.status(403).json({ error: 'Invalid or expired token', code: 'TOKEN_INVALID' });
   }
@@ -40,19 +42,32 @@ export async function authenticateToken(req: any, res: any, next: any) {
     return next(err);
   }
 
-  req.user = payload;
+  // The account must still exist, and its role comes from the database, not from the token,
+  // so a deleted account or a changed role takes effect at once
+  try {
+    const db = await readDbAsync();
+    const account = db.users.find(u => u.id === payload.id);
+    if (!account) return res.status(403).json({ error: 'Invalid or expired token', code: 'TOKEN_INVALID' });
+    req.user = { ...payload, role: account.role };
+  } catch {
+    return res.status(503).json({ error: 'Account verification is unavailable.', code: 'SESSION_STORE_UNAVAILABLE' });
+  }
+
   req.token = token;
   next();
 }
 
-// For public routes that show extra data to admins: true only for a valid, not-logged-out admin session
+// For public routes that show extra data to admins: true only for a valid, not-logged-out session
+// of an account that is an admin in the database right now
 export async function isAdminRequest(req: any): Promise<boolean> {
   const token = getBearerToken(req);
   if (!token) return false;
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as SessionPayload;
-    if ((payload as any).purpose || payload.role !== 'admin') return false;
-    return !(await isTokenBlacklisted(token, payload));
+    const payload = jwt.verify(token, getJwtSecret()) as SessionPayload;
+    if ((payload as any).purpose) return false;
+    if (await isTokenBlacklisted(token, payload)) return false;
+    const db = await readDbAsync();
+    return db.users.some(u => u.id === payload.id && u.role === 'admin');
   } catch {
     return false; // Expired, invalid, or the blacklist cannot be checked: treat as a public visitor
   }

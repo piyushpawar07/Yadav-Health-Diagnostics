@@ -9,7 +9,7 @@ Every value in angle brackets (`<WEB_CLIENT_ID>`, `<password>` …) is a placeho
 | `REDIS_URL` | backend (`.env` at the project root, or Render env) | **Yes** (has password) | Stores logged-out tokens until they expire |
 | `GOOGLE_SIGNIN_CLIENT_IDS` | backend | No | Comma-separated OAuth client IDs whose Google ID tokens are accepted (Web, later Android/iOS) |
 | `VITE_GOOGLE_SIGNIN_CLIENT_ID` | frontend (`frontend/.env.*`, or Netlify env) | No | Web client ID used to draw the Google button |
-| `JWT_SECRET` | backend | **Yes** | Must be set in production. The code falls back to a public default and logs a warning |
+| `JWT_SECRET` | backend | **Yes** | Required: the server refuses to start without a random value of at least 32 characters (the old public default is rejected) |
 
 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REFRESH_TOKEN` are **not** used for sign-in. They belong to the Gmail email sender and stay as they are.
 
@@ -31,8 +31,8 @@ No client secret is needed for "Continue with Google". The backend only verifies
    - **Authorized redirect URIs:** none are needed for the web. The button uses popup mode and returns an ID token straight to the page.
    - Copy the client ID (`<WEB_CLIENT_ID>.apps.googleusercontent.com`).
 4. Set it in **both** places:
-   - backend: `GOOGLE_SIGNIN_CLIENT_IDS=<WEB_CLIENT_ID>.apps.googleusercontent.com`
-   - frontend: `VITE_GOOGLE_SIGNIN_CLIENT_ID=<WEB_CLIENT_ID>.apps.googleusercontent.com`
+   - backend: `GOOGLE_SIGNIN_CLIENT_IDS=` followed by the full client ID (it already ends in `.apps.googleusercontent.com`)
+   - frontend: `VITE_GOOGLE_SIGNIN_CLIENT_ID=` followed by the same full client ID
    Then rebuild the frontend (`npm run build`). Vite bakes `VITE_*` values in at build time.
 5. **Mobile, when the app source is restored** (see section 5):
    - **Android client:** package name from `app.json` (`android.package`), plus the SHA-1 of the signing key. For EAS builds, run `eas credentials` and use that SHA-1. For Play Store releases, also add the Play App Signing SHA-1 from Play Console. Create one Android client per SHA-1.

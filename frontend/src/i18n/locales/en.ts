@@ -267,21 +267,20 @@ const en = {
     fileRef: 'File Ref: {{id}}',
     uploaded: 'Uploaded {{date}}',
     open: 'Open Digital Bio-Report',
-    downloadOriginal: 'Download original uploaded report file',
-    downloadHtml: 'Download compatible HTML report file',
     emptyTitle: 'No Bio-Reports Published',
     emptyText: 'When our clinical pathologists compile and digitize your specimens, files will appear here.',
   },
 
   reportViewer: {
-    lockbox: 'Secure Pathology Report Lockbox',
-    print: 'Save / Print PDF',
-    downloadOriginal: 'Download the original uploaded report file',
-    downloadSummary: 'Download a generated HTML summary report',
+    title: 'Your Lab Report',
+    download: 'Download Report',
     close: '← Close Report',
-    originalPreview: 'Original uploaded report preview',
+    uploaded: 'Uploaded {{date}}',
+    booking: 'Booking: {{date}}, {{time}}',
+    tests: 'Tests: {{tests}}',
     previewTitle: 'Report preview',
-    backClose: '← Back to Dashboard / Close Report',
+    imageAlt: 'Lab report',
+    unavailable: 'This report file could not be opened. Please contact the lab and they will send it to you again.',
     englishNote: 'Medical reports are shown in their original language.',
   },
 
@@ -333,7 +332,7 @@ const en = {
     forgotSubtitle: 'Provide your registered credentials to request a secure reset link',
     forgotSuccessTitle: 'Reset Dispatch Succeeded',
     forgotSuccessHint: 'Please check your inbox (including spam folder) for further instructions to finalize password update.',
-    forgotSent: 'A secure password reset link has been sent to your registered email address.',
+    forgotSent: 'If an account matches these details, a secure password reset link has been sent to its registered email address.',
     forgotEmailPlaceholder: 'e.g. user@domain.com',
     sendingReset: 'Sending Reset Link...',
     sendReset: 'Send Secure Reset Email',
@@ -426,6 +425,7 @@ const en = {
   },
 
   errors: {
+    RATE_LIMITED: 'Too many attempts. Please wait {{minutes}} minute(s) and try again.',
     network: 'Cannot reach the server. Check your internet connection and try again.',
     generic: 'Something went wrong. Please try again.',
     AUTH_REQUIRED: 'Please sign in to continue.',
@@ -474,6 +474,8 @@ const en = {
   },
 
   admin: {
+    reportFileRequired: 'Please choose the report file (PDF or image) before publishing.',
+    noCompletedBookings: 'No completed bookings yet.',
     missingTitle: 'Administrative Permissions Missing',
     missingText: 'You must login using the correct administrative credentials to operate this platform.',
     goToLogin: 'Go to Login',
@@ -584,7 +586,7 @@ const en = {
     kpiMargin: 'Overall Profit Margin',
     kpiMarginNote: 'averaged across central panel',
     monthlyTitle: 'Monthly Diagnostics Revenue vs. Net Profit ({{year}})',
-    monthlyLegend: 'Emerald column: Gross Sales. Teal column: Clinic Net Profit.',
+    monthlyLegend: 'Completed bookings only. Emerald column: Gross Sales. Teal column: Clinic Net Profit.',
     revenue: 'Revenue: ₹{{amount}}',
     profitTip: 'Profit: ₹{{amount}}',
     yearlyTitle: 'Yearly Diagnostic Sales & Accumulation Comparison',

@@ -12,6 +12,12 @@ import {
   verifyGoogleIdToken, GoogleAuthConfigError, GoogleTokenError,
 } from '../services/googleAuthService';
 
+// Only a hash of the reset token is stored, so a copy of the database cannot be used to reset passwords
+const hashResetToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+
+// The same reply whether or not the account exists, so this form cannot be used to check who is registered
+const FORGOT_PASSWORD_REPLY = 'If an account matches these details, a secure password reset link has been sent to its registered email address.';
+
 export const register = async (req: any, res: any) => {
   const { name, email, password, phone, address } = req.body;
   
@@ -103,7 +109,7 @@ export const login = async (req: any, res: any) => {
 
 export const forgotPassword = async (req: any, res: any) => {
   const { emailOrPhone } = req.body;
-  if (!emailOrPhone) {
+  if (typeof emailOrPhone !== 'string' || !emailOrPhone.trim() || emailOrPhone.length > 254) {
     return res.status(400).json({ error: 'Registered Email Address is required to request a password reset.' });
   }
 
@@ -128,20 +134,15 @@ export const forgotPassword = async (req: any, res: any) => {
     return false;
   });
 
-  if (!user) {
-    return res.status(404).json({ error: 'No registered user profile located matching this credential.' });
+  if (!user || !user.email) {
+    return res.json({ success: true, message: FORGOT_PASSWORD_REPLY });
   }
 
-  if (!user.email) {
-    return res.status(400).json({ error: 'Your user profile does not have a registered email address to receive password reset links.' });
-  }
-
-  // Generate secure 32-byte hex reset token
+  // Generate secure 32-byte hex reset token. The email gets the token, the database only its hash.
   const resetToken = crypto.randomBytes(32).toString('hex');
   const resetTokenExpires = Date.now() + 3600000; // 1 hour validity
 
-  // Save to database
-  user.resetToken = resetToken;
+  user.resetToken = hashResetToken(resetToken);
   user.resetTokenExpires = resetTokenExpires;
   writeDb(db);
 
@@ -151,10 +152,7 @@ export const forgotPassword = async (req: any, res: any) => {
 
   try {
     await sendResetEmail(user.email, user.name, resetUrl);
-    res.json({
-      success: true,
-      message: 'A secure password reset link has been sent to your registered email address.'
-    });
+    res.json({ success: true, message: FORGOT_PASSWORD_REPLY });
   } catch (error: any) {
     console.error('Reset email error:', error);
     res.status(500).json({
@@ -170,7 +168,8 @@ export const validateResetToken = async (req: any, res: any) => {
   }
 
   const db = await readDbAsync();
-  const user = db.users.find(u => u.resetToken === token);
+  const tokenHash = hashResetToken(String(token));
+  const user = db.users.find(u => u.resetToken === tokenHash);
 
   if (!user) {
     return res.status(400).json({ valid: false, error: 'Password reset link is invalid or has already been used.' });
@@ -191,7 +190,8 @@ export const resetPassword = async (req: any, res: any) => {
   }
 
   const db = await readDbAsync();
-  const user = db.users.find(u => u.resetToken === token);
+  const tokenHash = hashResetToken(String(token));
+  const user = db.users.find(u => u.resetToken === tokenHash);
 
   if (!user) {
     return res.status(400).json({ error: 'Invalid or already used password reset link.' });

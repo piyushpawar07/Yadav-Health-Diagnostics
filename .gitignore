@@ -8,3 +8,6 @@ coverage/
 .env.example
 .env
 offer-poster.json
+
+# Local copy of the database. It holds patient data, so it must never be committed.
+db.json

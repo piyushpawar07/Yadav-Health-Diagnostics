@@ -11,7 +11,7 @@ import {
 import { User, BloodTest, Booking, PatientReport, LabInfo, ActiveOfferSummary } from './types';
 import TestCard from './components/TestCard';
 import LabMap from './components/LabMap';
-import ReportViewer, { getReportHtmlContent, getBiomarkersForTests } from './components/ReportViewer';
+import ReportViewer, { getSafeReportUrl } from './components/ReportViewer';
 import AdminTestForm from './components/AdminTestForm';
 import LabLogo from './components/LabLogo';
 import PriceTag, { formatRupees } from './components/PriceTag';
@@ -374,12 +374,6 @@ export default function App() {
   const [adminReportFileName, setAdminReportFileName] = useState('');
   const [adminMessage, setAdminMessage] = useState('');
 
-  // Pre-configured Credentials details to help user evaluate effortlessly
-  const demoUsersInfo = {
-    patient: { email: 'patient@yadavhealth.com', pass: 'PatientPassword123' },
-    admin: { email: 'admin@yadavhealth.com', pass: 'AdminPassword123' }
-  };
-
   // Setup headers with token
   const getHeaders = () => {
     const headers: Record<string, string> = {
@@ -723,61 +717,36 @@ export default function App() {
   const getAnalyticsData = () => {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     
-    // Group active bookings by month
-    const monthlyMap = months.reduce((acc, m) => {
-      acc[m] = { revenue: 0, profit: 0 };
-      return acc;
-    }, {} as Record<string, { revenue: number; profit: number }>);
+    const currentYear = String(new Date().getFullYear());
 
-    // Baseline historical records for beautiful clinics look
-    monthlyMap["Jan"] = { revenue: 47000, profit: 18000 };
-    monthlyMap["Feb"] = { revenue: 51200, profit: 21500 };
-    monthlyMap["Mar"] = { revenue: 64800, profit: 27900 };
-    monthlyMap["Apr"] = { revenue: 58000, profit: 23400 };
+    // Only real completed bookings are counted. Nothing is added to make the charts look fuller.
+    const monthlyMap = months.map(() => ({ revenue: 0, profit: 0 }));
+    const yearlyMap: Record<string, { revenue: number; cost: number; profit: number }> = {};
 
-    // Group actual live reactive lab bookings
     adminBookings.forEach(booking => {
       if (booking.status !== 'completed') return;
-      
-      let monthStr = "May"; // default to current path segment
-      if (booking.appointmentDate) {
-        const parts = booking.appointmentDate.split('-');
-        if (parts.length === 3) {
-          const mIdx = parseInt(parts[1], 10) - 1;
-          if (mIdx >= 0 && mIdx < 12) {
-            monthStr = months[mIdx];
-          }
-        }
-      }
+      const [year, month] = (booking.appointmentDate || '').split('-');
+      const mIdx = parseInt(month, 10) - 1;
+      if (!/^\d{4}$/.test(year) || !(mIdx >= 0 && mIdx < 12)) return;
 
-      const sellingPrice = booking.totalAmount;
-      const baseCost = booking.tests.reduce((accTest, t) => accTest + (t.basePrice || Math.round(t.sellingPrice * 0.6)), 0);
-      const profit = Math.max(0, sellingPrice - baseCost);
+      const revenue = booking.totalAmount;
+      const cost = booking.tests.reduce((accTest, t) => accTest + (t.basePrice || Math.round(t.sellingPrice * 0.6)), 0);
+      const profit = Math.max(0, revenue - cost);
 
-      if (monthlyMap[monthStr]) {
-        monthlyMap[monthStr].revenue += sellingPrice;
-        monthlyMap[monthStr].profit += profit;
+      if (year === currentYear) {
+        monthlyMap[mIdx].revenue += revenue;
+        monthlyMap[mIdx].profit += profit;
       }
+      yearlyMap[year] ??= { revenue: 0, cost: 0, profit: 0 };
+      yearlyMap[year].revenue += revenue;
+      yearlyMap[year].cost += cost;
+      yearlyMap[year].profit += profit;
     });
 
-    const monthlyChartData = months.map(m => ({
-      month: m,
-      revenue: monthlyMap[m].revenue,
-      profit: monthlyMap[m].profit
-    }));
+    const monthlyChartData = months.map((m, i) => ({ month: m, ...monthlyMap[i] }));
+    const yearlyChartData = Object.keys(yearlyMap).sort().map(year => ({ year, ...yearlyMap[year] }));
 
-    const yearlyChartData = [
-      { year: "2024", revenue: 425000, cost: 260000, profit: 165000 },
-      { year: "2025", revenue: 590000, cost: 350000, profit: 240000 },
-      {
-        year: "2026",
-        revenue: monthlyChartData.reduce((acc, curr) => acc + curr.revenue, 0),
-        cost: monthlyChartData.reduce((acc, curr) => acc + (curr.revenue - curr.profit), 0),
-        profit: monthlyChartData.reduce((acc, curr) => acc + curr.profit, 0)
-      }
-    ];
-
-    return { monthlyChartData, yearlyChartData };
+    return { monthlyChartData, yearlyChartData, currentYear };
   };
 
   const handleSaveTest = async (testData: Omit<BloodTest, 'id' | 'createdAt'>) => {
@@ -833,16 +802,17 @@ export default function App() {
       return;
     }
 
-    try {
-      // Auto-fallback signature if no file is selected. It guarantees successful publication of pathology reports.
-      const resolvedFileUrl = adminReportFileUrl || 'data:application/pdf;base64,JVBERi0xLjQKJSDi48U0oR4ODg...[AUTO_GENERATED_SECURE_PATHOLOGY_REPORT]';
-      const resolvedFileName = adminReportFileName || `Yadav_Biomarkers_Report_${adminReportBookingId.slice(2)}.pdf`;
+    // A report is published only with the real file from the lab
+    if (!adminReportFileUrl) {
+      alert(t('admin.reportFileRequired'));
+      return;
+    }
 
-      // Simulate file upload metadata
+    try {
       await axiosClient.post('/api/admin/reports/upload', {
         bookingId: adminReportBookingId,
-        reportFileName: resolvedFileName,
-        reportFileUrl: resolvedFileUrl
+        reportFileName: adminReportFileName || `Report_${adminReportBookingId.slice(2)}.pdf`,
+        reportFileUrl: adminReportFileUrl
       });
 
       setAdminMessage(t('admin.reportPublished'));
@@ -2063,18 +2033,15 @@ export default function App() {
                           </button>
                           
                           {(() => {
-                            const reportUrl = report.reportFileUrl && report.reportFileUrl !== 'DATA_64_PDF_ENCODED_CLINICAL_VALUES' ? report.reportFileUrl : undefined;
-                            const useOriginal = typeof reportUrl === 'string' && reportUrl.length > 0;
-                            const testNames = bookingObj?.tests.map(t => t.testName) || [report.reportFileName.split('_')[0] || 'Blood Diagnostic Panel'];
-                            const markers = getBiomarkersForTests(testNames);
-                            const htmlContent = getReportHtmlContent(report, bookingObj, markers);
+                            const reportUrl = getSafeReportUrl(report);
+                            if (!reportUrl) return null;
                             return (
                               <a
-                                href={useOriginal ? reportUrl : `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`}
-                                download={useOriginal ? report.reportFileName : `${report.patientName}_Pathology_Report_${report.id.slice(0, 5)}.html`}
+                                href={reportUrl}
+                                download={report.reportFileName}
                                 className="p-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition cursor-pointer"
-                                title={useOriginal ? t('reports.downloadOriginal') : t('reports.downloadHtml')}
-                                aria-label={useOriginal ? t('reports.downloadOriginal') : t('reports.downloadHtml')}
+                                title={t('reportViewer.download')}
+                                aria-label={t('reportViewer.download')}
                               >
                                 <Download className="h-4.5 w-4.5" />
                               </a>
@@ -3515,7 +3482,7 @@ export default function App() {
                     {adminSubTab === 'analytics' && (
                       <div className="space-y-6">
                         {(() => {
-                          const { monthlyChartData, yearlyChartData } = getAnalyticsData();
+                          const { monthlyChartData, yearlyChartData, currentYear } = getAnalyticsData();
                           
                           // Cumulative computations for metrics headers
                           const totalRevenue = adminBookings.filter(b=>b.status!=='cancelled').reduce((acc,curr)=>acc+curr.totalAmount, 0);
@@ -3558,7 +3525,7 @@ export default function App() {
                                 {/* A. Monthly visual bar graph */}
                                 <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
                                   <div>
-                                    <h4 className="font-extrabold text-slate-200 text-sm">{t('admin.monthlyTitle', { year: 2026 })}</h4>
+                                    <h4 className="font-extrabold text-slate-200 text-sm">{t('admin.monthlyTitle', { year: currentYear })}</h4>
                                     <p className="text-[11px] text-slate-500">{t('admin.monthlyLegend')}</p>
                                   </div>
 
@@ -3571,7 +3538,7 @@ export default function App() {
                                         <div key={idx} className="flex-1 flex flex-col items-center group relative h-full justify-end">
                                           {/* Tooltip on Hover */}
                                           <div className="absolute bottom-full mb-2 bg-slate-950 border border-slate-800 text-[10px] p-2 rounded-lg pointer-events-none opacity-0 group-hover:opacity-100 transition duration-200 z-10 w-28 text-center text-slate-300">
-                                            <p className="font-bold text-slate-100">{monthLabel} 2026</p>
+                                            <p className="font-bold text-slate-100">{monthLabel} {currentYear}</p>
                                             <p className="text-emerald-400 mt-1">{t('admin.revenue', { amount: m.revenue })}</p>
                                             <p className="text-teal-400">{t('admin.profitTip', { amount: m.profit })}</p>
                                           </div>
@@ -3601,6 +3568,9 @@ export default function App() {
                                   </div>
 
                                   <div className="h-60 flex items-end justify-around gap-4 pt-6 border-b border-slate-800 pb-2 relative">
+                                    {yearlyChartData.length === 0 && (
+                                      <p className="self-center text-xs text-slate-500">{t('admin.noCompletedBookings')}</p>
+                                    )}
                                     {yearlyChartData.map((y, idx) => {
                                       const revHeight = (y.revenue / maxYearlyValue) * 100;
                                       const profHeight = (y.profit / maxYearlyValue) * 100;

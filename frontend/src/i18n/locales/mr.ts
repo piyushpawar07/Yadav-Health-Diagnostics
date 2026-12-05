@@ -267,21 +267,20 @@ const mr: TranslationResource = {
     fileRef: 'फाइल क्र.: {{id}}',
     uploaded: '{{date}} रोजी अपलोड',
     open: 'रिपोर्ट उघडा',
-    downloadOriginal: 'मूळ अपलोड केलेला रिपोर्ट डाउनलोड करा',
-    downloadHtml: 'HTML रिपोर्ट डाउनलोड करा',
     emptyTitle: 'अजून कोणताही रिपोर्ट नाही',
     emptyText: 'आमच्या लॅबने आपला रिपोर्ट तयार केल्यावर तो येथे दिसेल.',
   },
 
   reportViewer: {
-    lockbox: 'सुरक्षित पॅथॉलॉजी रिपोर्ट',
-    print: 'PDF सेव्ह / प्रिंट करा',
-    downloadOriginal: 'मूळ अपलोड केलेला रिपोर्ट डाउनलोड करा',
-    downloadSummary: 'HTML सारांश रिपोर्ट डाउनलोड करा',
+    title: 'तुमचा लॅब रिपोर्ट',
+    download: 'रिपोर्ट डाउनलोड करा',
     close: '← रिपोर्ट बंद करा',
-    originalPreview: 'मूळ अपलोड केलेल्या रिपोर्टचे पूर्वावलोकन',
+    uploaded: 'अपलोड केले: {{date}}',
+    booking: 'बुकिंग: {{date}}, {{time}}',
+    tests: 'चाचण्या: {{tests}}',
     previewTitle: 'रिपोर्टचे पूर्वावलोकन',
-    backClose: '← मागे जा / रिपोर्ट बंद करा',
+    imageAlt: 'लॅब रिपोर्ट',
+    unavailable: 'हा रिपोर्ट उघडता आला नाही. कृपया लॅबशी संपर्क साधा, ते तुम्हाला तो पुन्हा पाठवतील.',
     englishNote: 'वैद्यकीय रिपोर्ट त्यांच्या मूळ भाषेतच दाखवले जातात.',
   },
 
@@ -333,7 +332,7 @@ const mr: TranslationResource = {
     forgotSubtitle: 'पासवर्ड बदलण्याची लिंक मिळवण्यासाठी आपला नोंदणीकृत ईमेल टाका',
     forgotSuccessTitle: 'लिंक पाठवली',
     forgotSuccessHint: 'पुढील सूचनांसाठी कृपया आपला इनबॉक्स (स्पॅम फोल्डरसह) तपासा.',
-    forgotSent: 'पासवर्ड बदलण्याची सुरक्षित लिंक आपल्या नोंदणीकृत ईमेलवर पाठवली आहे.',
+    forgotSent: 'हे तपशील एखाद्या खात्याशी जुळत असल्यास, त्या खात्याच्या नोंदणीकृत ईमेलवर पासवर्ड बदलण्याची सुरक्षित लिंक पाठवली आहे.',
     forgotEmailPlaceholder: 'उदा. user@domain.com',
     sendingReset: 'लिंक पाठवत आहे...',
     sendReset: 'रीसेट लिंक पाठवा',
@@ -424,6 +423,7 @@ const mr: TranslationResource = {
   },
 
   errors: {
+    RATE_LIMITED: 'खूप जास्त प्रयत्न झाले. कृपया {{minutes}} मिनिटे थांबा आणि पुन्हा प्रयत्न करा.',
     network: 'सर्व्हरशी संपर्क होऊ शकत नाही. इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.',
     generic: 'काहीतरी चुकले. कृपया पुन्हा प्रयत्न करा.',
     AUTH_REQUIRED: 'पुढे जाण्यासाठी कृपया लॉग इन करा.',
@@ -472,6 +472,8 @@ const mr: TranslationResource = {
   },
 
   admin: {
+    reportFileRequired: 'प्रकाशित करण्यापूर्वी कृपया रिपोर्ट फाइल (PDF किंवा इमेज) निवडा.',
+    noCompletedBookings: 'अजून एकही बुकिंग पूर्ण झालेली नाही.',
     missingTitle: 'ॲडमिन परवानगी नाही',
     missingText: 'हे पॅनेल वापरण्यासाठी योग्य ॲडमिन खात्याने लॉग इन करा.',
     goToLogin: 'लॉग इनकडे जा',
@@ -582,7 +584,7 @@ const mr: TranslationResource = {
     kpiMargin: 'एकूण नफ्याचे प्रमाण',
     kpiMarginNote: 'सर्व बुकिंगची सरासरी',
     monthlyTitle: 'मासिक उत्पन्न आणि निव्वळ नफा ({{year}})',
-    monthlyLegend: 'हिरवा स्तंभ: एकूण विक्री. निळसर स्तंभ: निव्वळ नफा.',
+    monthlyLegend: 'फक्त पूर्ण झालेल्या बुकिंग. हिरवा स्तंभ: एकूण विक्री. निळसर स्तंभ: निव्वळ नफा.',
     revenue: 'उत्पन्न: ₹{{amount}}',
     profitTip: 'नफा: ₹{{amount}}',
     yearlyTitle: 'वार्षिक विक्री तुलना',

@@ -3,11 +3,21 @@ import jwt from 'jsonwebtoken';
 import Redis from 'ioredis';
 import { User } from '../../frontend/src/types';
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'yadav-diagnostics-ultra-secret-key-2026';
+// This value was once the default and is public in the git history, so it is never accepted
+const LEAKED_SECRET = 'yadav-diagnostics-ultra-secret-key-2026';
+const MIN_SECRET_LENGTH = 32;
 const SESSION_TTL = '7d';
 
-if (!process.env.JWT_SECRET) {
-  console.warn('[auth] JWT_SECRET is not set. Using the built-in development secret, which must never be used in production.');
+// Read when needed, not when the file loads, so the value from .env is always used
+export function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET || '';
+  if (secret.length < MIN_SECRET_LENGTH || secret === LEAKED_SECRET) {
+    throw new Error(
+      `JWT_SECRET must be set to a random value of at least ${MIN_SECRET_LENGTH} characters. ` +
+      'Create one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"'
+    );
+  }
+  return secret;
 }
 
 export interface SessionPayload {
@@ -23,7 +33,7 @@ export interface SessionPayload {
 export function issueSessionToken(user: Pick<User, 'id' | 'name' | 'email' | 'role'>): string {
   return jwt.sign(
     { id: user.id, name: user.name, email: user.email, role: user.role },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: SESSION_TTL, jwtid: crypto.randomUUID() }
   );
 }
@@ -31,12 +41,12 @@ export function issueSessionToken(user: Pick<User, 'id' | 'name' | 'email' | 'ro
 // Short-lived, single-purpose tokens for the Google sign-up and account-linking steps.
 // They are signed by the server, so the client cannot change the Google identity inside them.
 export function issuePurposeToken(purpose: string, data: Record<string, unknown>, expiresIn: jwt.SignOptions['expiresIn']): string {
-  return jwt.sign({ ...data, purpose }, JWT_SECRET, { expiresIn, jwtid: crypto.randomUUID() });
+  return jwt.sign({ ...data, purpose }, getJwtSecret(), { expiresIn, jwtid: crypto.randomUUID() });
 }
 
 export function verifyPurposeToken<T>(token: string, purpose: string): T | null {
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as any;
+    const payload = jwt.verify(token, getJwtSecret()) as any;
     return payload && payload.purpose === purpose ? (payload as T) : null;
   } catch {
     return null;
