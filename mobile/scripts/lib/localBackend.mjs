@@ -41,13 +41,24 @@ const SAFE_ENV = {
   LOCAL_TEST_WEBSITE_ROOT: '',
 };
 
-export function startServer({ dataDir, port, jwtSecret, stdio = 'ignore', localMail = null }) {
+// Optional: CHECK_MONGODB_URI=mongodb://127.0.0.1:<port>/<name> runs the checks against a throwaway
+// MongoDB on this computer, so the MongoDB code paths are tested too. Only local addresses are accepted.
+function localMongoUri() {
+  const uri = process.env.CHECK_MONGODB_URI;
+  if (!uri) return '';
+  if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/[\w-]+$/.test(uri)) {
+    throw new Error('CHECK_MONGODB_URI must be a MongoDB on this computer, such as mongodb://127.0.0.1:27999/yhd-check.');
+  }
+  return uri;
+}
+
+export function startServer({ dataDir, port, jwtSecret, stdio = 'ignore', localMail = null, mongo = true }) {
   const emailEnv = localMail ? Object.fromEntries(MAIL_KEYS.map(key => [key, localMail[key] ?? ''])) : {};
   return spawn(process.execPath, ['--import', pathToFileURL(tsxLoader).href, serverEntry], {
     cwd: dataDir,
     env: { ...process.env, ...SAFE_ENV, ...emailEnv,
       ...(localMail && { NODE_ENV: 'development', APP_URL: localMail.appUrl, LOCAL_TEST_WEBSITE_ROOT: repoRoot, VITE_API_URL: '' }),
-      PORT: String(port), JWT_SECRET: jwtSecret },
+      PORT: String(port), JWT_SECRET: jwtSecret, MONGODB_URI: mongo ? localMongoUri() : '' },
     stdio,
   });
 }
@@ -81,7 +92,9 @@ export const randomSecret = () => crypto.randomBytes(48).toString('hex');
 // accounts: [{ id, name, email, role, phone }]; returns { [id]: password }
 export async function createDatabase({ dataDir, port, accounts, labInfo }) {
   fs.mkdirSync(dataDir, { recursive: true });
-  const first = startServer({ dataDir, port, jwtSecret: randomSecret() });
+  // Without MongoDB: the accounts are added to db.json below, and the next start copies it all into an
+  // empty MongoDB (when CHECK_MONGODB_URI is set)
+  const first = startServer({ dataDir, port, jwtSecret: randomSecret(), mongo: false });
   await waitUntilUp(port);
   await stopServer(first);
 

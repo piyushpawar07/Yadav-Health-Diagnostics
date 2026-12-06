@@ -197,27 +197,62 @@ export async function readDbAsync(): Promise<LocalDatabase> {
   if (isConnected) {
     const remoteDb = await fetchMongoDatabase();
     if (remoteDb) {
+      // Kept in memory only. Writing db.json here blocked every request, and Render wipes the file
+      // on each restart anyway; writeDb still saves it after changes.
       _localDbCache = remoteDb;
       _cacheMatchesMongo = true;
-      fs.writeFileSync(DB_FILE, JSON.stringify(_localDbCache, null, 2));
       return _localDbCache;
     }
   }
   return readDb();
 }
 
-// Fetch all collections from MongoDB and construct a LocalDatabase state
+const cleanDoc = ({ _id, __v, ...rest }: any) => rest;
+
+// One account, for the sign-in check on every request, without loading the whole database
+export async function findUserById(id: string): Promise<User | undefined> {
+  await pendingMongoSync;
+  if (isConnected) {
+    try {
+      const doc = await (MongoUser as any).findOne({ id }).lean();
+      return doc ? (cleanDoc(doc) as User) : undefined;
+    } catch (error) {
+      console.error('MongoDB: Error fetching a user:', error);
+    }
+  }
+  return readDb().users.find(u => u.id === id);
+}
+
+// Reports WITH their files. The general load leaves the files out, so a report file is read from
+// MongoDB only when someone asks for reports.
+export async function findReportsWithFiles(filter: { patientId?: string; bookingId?: string }): Promise<PatientReport[]> {
+  await pendingMongoSync;
+  if (isConnected) {
+    const docs = await (MongoPatientReport as any).find(filter).lean();
+    return (docs as any[]).map(cleanDoc) as PatientReport[];
+  }
+  return readDb().reports.filter(r =>
+    (filter.patientId === undefined || r.patientId === filter.patientId) &&
+    (filter.bookingId === undefined || r.bookingId === filter.bookingId));
+}
+
+// Fetch all collections from MongoDB and construct a LocalDatabase state.
+// Report files are left out (reportFileUrl): they can be megabytes each and most requests never need
+// them. Syncing back is safe without them, because the sync only $sets the fields it has.
 export async function fetchMongoDatabase(): Promise<LocalDatabase | null> {
   if (!isConnected) return null;
 
   try {
-    const users = await (MongoUser as any).find({}).lean();
-    const passwordsDoc = await (MongoPassword as any).find({}).lean();
-    const tests = await (MongoBloodTest as any).find({}).lean();
-    const bookings = await (MongoBooking as any).find({}).lean();
-    const reports = await (MongoPatientReport as any).find({}).lean();
-    const labInfoDoc = await (MongoLabInfo as any).findOne({}).lean();
-    const offerDoc = await (MongoFestivalOffer as any).findOne({}).lean();
+    // In parallel: each query is a round trip to Atlas, so running them one by one added up
+    const [users, passwordsDoc, tests, bookings, reports, labInfoDoc, offerDoc] = await Promise.all([
+      (MongoUser as any).find({}).lean(),
+      (MongoPassword as any).find({}).lean(),
+      (MongoBloodTest as any).find({}).lean(),
+      (MongoBooking as any).find({}).lean(),
+      (MongoPatientReport as any).find({}).select('-reportFileUrl').lean(),
+      (MongoLabInfo as any).findOne({}).lean(),
+      (MongoFestivalOffer as any).findOne({}).lean(),
+    ]);
 
     // Reconstruct passwords record object
     const passwords: Record<string, string> = {};

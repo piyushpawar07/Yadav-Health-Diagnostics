@@ -1,6 +1,6 @@
 import { testInput, labInput } from '../utils/adminValidation';
 import { getActiveOffer, withPricing } from '../services/offerService';
-import { readDbAsync, writeDb } from '../models/db';
+import { readDbAsync, writeDb, findReportsWithFiles } from '../models/db';
 import { BloodTest, BookingStatus, PatientReport, User } from '../../frontend/src/types';
 import { toPublicUser } from '../utils/publicUser';
 import { checkReportFile, cleanReportFileName } from '../utils/reportFile';
@@ -136,8 +136,13 @@ export const uploadAdminReport = async (req: any, res: any) => {
 };
 
 export const getAdminReports = async (req: any, res: any) => {
-  const db = await readDbAsync();
-  res.json({ reports: req.query.bookingId ? db.reports.filter(r => r.bookingId === req.query.bookingId) : db.reports });
+  try {
+    const reports = await findReportsWithFiles(req.query.bookingId ? { bookingId: String(req.query.bookingId) } : {});
+    res.json({ reports });
+  } catch (error) {
+    console.error('MongoDB: Error fetching reports:', error);
+    res.status(503).json({ error: 'Reports are temporarily unavailable. Please try again shortly.' });
+  }
 };
 
 export const getAdminPatients = async (req: any, res: any) => {

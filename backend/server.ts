@@ -5,7 +5,6 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import apiRouter from './routes';
 import { initMongoDB } from './models/db';
 import { getJwtSecret } from './middlewares/authMiddleware';
@@ -55,12 +54,16 @@ app.use(express.json({ limit: '10mb' }));
 // 1. Mount modularized API Routes
 app.use('/api', apiRouter);
 
-// 2. Initialize Database Fallbacks & MongoDB Connection
-initMongoDB();
-
 // 3. Integrate SPA interface serving or Dev pipeline middleware
 async function startServer() {
+  // Connect to MongoDB before accepting requests. Otherwise the first requests after a restart (for
+  // example when Render wakes the server) read the empty local fallback: a signed-in user is then
+  // rejected and signed out, and a change made in that moment is never saved to MongoDB.
+  await initMongoDB();
+
   if (process.env.NODE_ENV !== 'production') {
+    // Loaded only here: the production server never uses Vite, and loading it slowed every cold start
+    const { createServer: createViteServer } = await import('vite');
     const localWebsiteRoot = process.env.LOCAL_TEST_WEBSITE_ROOT;
     const vite = await createViteServer({
       ...(localWebsiteRoot && {

@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Pressable, Text } from 'react-native';
 import { fetchCurrentUser, googleSignInRequest, logoutRequest, signInRequest } from '../api/auth';
+import { prefetchCatalog } from '../api/catalog';
 import { setAccessToken, setSessionExpiredListener } from '../api/client';
+import { prefetchLabInfo } from '../api/lab';
 import { ApiError } from '../api/errors';
 import { clearReportFiles } from '../reports/reportFiles';
 import { AuthProvider, useAuth } from './AuthProvider';
@@ -17,6 +19,8 @@ jest.mock('../api/auth', () => ({
   googleCompleteRequest: jest.fn(),
   googleLinkRequest: jest.fn(),
 }));
+jest.mock('../api/catalog', () => ({ prefetchCatalog: jest.fn() }));
+jest.mock('../api/lab', () => ({ prefetchLabInfo: jest.fn() }));
 jest.mock('../api/client', () => ({ setAccessToken: jest.fn(), setSessionExpiredListener: jest.fn(() => () => {}) }));
 jest.mock('./tokenStorage', () => ({ tokenStorage: { read: jest.fn(), save: jest.fn(), clear: jest.fn() } }));
 jest.mock('../reports/reportFiles', () => ({ clearReportFiles: jest.fn() }));
@@ -58,6 +62,7 @@ describe('AuthProvider', () => {
     await renderProvider();
     await waitFor(() => expect(state()).toBe('signedOut:none'));
     expect(fetchCurrentUser).not.toHaveBeenCalled();
+    expect(prefetchCatalog).not.toHaveBeenCalled();
   });
 
   it('restores a saved session after the server confirms it', async () => {
@@ -68,6 +73,9 @@ describe('AuthProvider', () => {
     expect(setAccessToken).toHaveBeenCalledWith(TOKEN);
     // A rejected token at start-up is handled here quietly, without the "session ended" alert
     expect(fetchCurrentUser).toHaveBeenCalledWith({ skipSessionCheck: true });
+    // The home screen's data is requested alongside the session check, not after it
+    expect(prefetchCatalog).toHaveBeenCalledTimes(1);
+    expect(prefetchLabInfo).toHaveBeenCalledTimes(1);
   });
 
   it('removes a saved session the server rejects', async () => {

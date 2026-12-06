@@ -1,4 +1,4 @@
-import { readDbAsync } from '../models/db';
+import { findUserById } from '../models/db';
 import jwt from 'jsonwebtoken';
 import { getJwtSecret, isTokenBlacklisted, BlacklistUnavailableError, SessionPayload } from '../services/tokenService';
 
@@ -45,8 +45,7 @@ export async function authenticateToken(req: any, res: any, next: any) {
   // The account must still exist, and its role comes from the database, not from the token,
   // so a deleted account or a changed role takes effect at once
   try {
-    const db = await readDbAsync();
-    const account = db.users.find(u => u.id === payload.id);
+    const account = await findUserById(payload.id);
     if (!account) return res.status(403).json({ error: 'Invalid or expired token', code: 'TOKEN_INVALID' });
     req.user = { ...payload, role: account.role };
   } catch {
@@ -66,8 +65,8 @@ export async function isAdminRequest(req: any): Promise<boolean> {
     const payload = jwt.verify(token, getJwtSecret()) as SessionPayload;
     if ((payload as any).purpose) return false;
     if (await isTokenBlacklisted(token, payload)) return false;
-    const db = await readDbAsync();
-    return db.users.some(u => u.id === payload.id && u.role === 'admin');
+    const account = await findUserById(payload.id);
+    return account?.role === 'admin';
   } catch {
     return false; // Expired, invalid, or the blacklist cannot be checked: treat as a public visitor
   }

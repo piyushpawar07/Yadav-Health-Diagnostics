@@ -13,6 +13,11 @@ export async function fetchCatalog() {
 
 // One shared copy for every screen that shows tests or prices. Price and offer changes made by the
 // admin appear within a minute, when the app comes back to the front, or at once on pull-to-refresh.
+const catalogQuery = { queryKey: queryKeys.catalog, queryFn: fetchCatalog, staleTime: 60 * 1000 };
+
 export function useCatalog(options = {}) {
-  return useQuery({ queryKey: queryKeys.catalog, queryFn: fetchCatalog, staleTime: 60 * 1000, ...options });
+  return useQuery({ ...catalogQuery, ...options });
 }
+
+// Starts loading the catalogue early, for example while a saved session is being checked at start-up
+export const prefetchCatalog = queryClient => queryClient.prefetchQuery(catalogQuery);

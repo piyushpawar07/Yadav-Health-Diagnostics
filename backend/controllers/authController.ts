@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { readDbAsync, writeDb } from '../models/db';
+import { readDbAsync, writeDb, findUserById } from '../models/db';
 import { User } from '../../frontend/src/types';
 import { sendResetEmail } from '../utils/email';
 import { publicUser } from '../utils/publicUser';
@@ -221,8 +221,7 @@ export const resetPassword = async (req: any, res: any) => {
 };
 
 export const getMe = async (req: any, res: any) => {
-  const db = await readDbAsync();
-  const user = db.users.find(u => u.id === req.user.id);
+  const user = await findUserById(req.user.id);
   
   if (!user) {
     return res.status(404).json({ error: 'User profile not found.' });

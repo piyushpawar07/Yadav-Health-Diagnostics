@@ -11,6 +11,10 @@ export async function fetchLabInfo() {
 }
 
 // Lab details change rarely, so a copy up to 5 minutes old is used before asking the server again
+const labInfoQuery = { queryKey: queryKeys.labInfo, queryFn: fetchLabInfo, staleTime: 5 * 60 * 1000 };
+
 export function useLabInfo() {
-  return useQuery({ queryKey: queryKeys.labInfo, queryFn: fetchLabInfo, staleTime: 5 * 60 * 1000 });
+  return useQuery(labInfoQuery);
 }
+
+export const prefetchLabInfo = queryClient => queryClient.prefetchQuery(labInfoQuery);

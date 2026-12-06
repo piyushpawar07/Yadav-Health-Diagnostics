@@ -13,7 +13,9 @@ import {
   registerRequest,
   signInRequest,
 } from '../api/auth';
+import { prefetchCatalog } from '../api/catalog';
 import { setAccessToken, setSessionExpiredListener } from '../api/client';
+import { prefetchLabInfo } from '../api/lab';
 import { translate } from '../i18n';
 import { clearReportFiles } from '../reports/reportFiles';
 import { logger } from '../utils/logger';
@@ -84,6 +86,10 @@ export function AuthProvider({ children }) {
     }
 
     setAccessToken(token);
+    // The home screen's public data loads at the same time as the session check instead of after it.
+    // Neither request can end the session, and a failure here only means the screen loads it itself.
+    prefetchCatalog(queryClient);
+    prefetchLabInfo(queryClient);
     try {
       const user = await fetchCurrentUser({ skipSessionCheck: true });
       sessionEnding.current = false;
@@ -97,7 +103,7 @@ export function AuthProvider({ children }) {
         dispatch({ type: 'restoreFailed', error });
       }
     }
-  }, [endSession]);
+  }, [endSession, queryClient]);
 
   useEffect(() => {
     restoreSession();

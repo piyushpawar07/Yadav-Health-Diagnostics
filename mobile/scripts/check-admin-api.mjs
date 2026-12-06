@@ -113,6 +113,13 @@ try {
   // A still-valid admin token loses privileges immediately when the account is demoted.
   await stopServer(server); server = null;
   const file = path.join(dir, 'db.json'); const db = JSON.parse(fs.readFileSync(file)); db.users.find(u => u.id === 'admin_check').role = 'patient'; fs.writeFileSync(file, JSON.stringify(db));
+  // With CHECK_MONGODB_URI the server reloads from MongoDB on start, so demote the account there too
+  if (process.env.CHECK_MONGODB_URI) {
+    const mongoose = (await import('../scripts/lib/localBackend.mjs')).backendRequire('mongoose');
+    const connection = await mongoose.createConnection(process.env.CHECK_MONGODB_URI).asPromise();
+    await connection.db.collection('users').updateOne({ id: 'admin_check' }, { $set: { role: 'patient' } });
+    await connection.close();
+  }
   // Restart with the original signing key to verify current roles, not just invalid signatures.
   // The next run below uses a dedicated token signed with this known test secret.
   const secret = randomSecret();
