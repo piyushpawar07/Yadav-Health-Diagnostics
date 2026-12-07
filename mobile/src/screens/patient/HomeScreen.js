@@ -8,6 +8,7 @@ import { ErrorState } from '../../components/feedback/ErrorState';
 import { LoadingState } from '../../components/feedback/LoadingState';
 import { HowItWorks } from '../../components/home/HowItWorks';
 import { WellnessGuide } from '../../components/home/WellnessGuide';
+import { PackagePosterRow } from '../../components/packages/PackagePosterRow';
 import { OfferBanner } from '../../components/tests/OfferBanner';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
@@ -36,10 +37,13 @@ export function HomeScreen({ navigation }) {
   const searchTests = (query, focusSearch = false) => navigation.navigate(t('common.tests'), { query, focusSearch, nonce: Date.now() });
   const openTest = test => navigation.navigate('TestDetails', { testId: test.id });
   const offer = catalog.data?.activeOffer;
+  // A poster opens the Tests tab with that package highlighted above the tests
+  const openPackage = packageId => navigation.navigate(t('common.tests'), { query: '', highlightPackageId: packageId, nonce: Date.now() });
 
   return (
     <Screen scroll refreshControl={<PullToRefresh refreshing={refreshing} onRefresh={onRefresh} />}>
       {offer ? <OfferBanner offer={offer} onBrowse={() => searchTests('')} /> : null}
+      <PackagePosterRow packages={catalog.data?.packages} onOpen={openPackage} />
 
       <View style={styles.hero}>
         <View style={styles.badge}>

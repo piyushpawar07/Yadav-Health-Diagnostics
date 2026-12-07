@@ -66,12 +66,16 @@ export const homeVisitSchema = z.object({
 
 /**
  * Checks a booking before it is sent.
+ * @param packageId for a health package booking: then only the package ID is sent (no test IDs), and the
+ *   server sets its tests and price. A package is always booked on its own.
  * @returns {{ ok: true, payload: object } | { ok: false, errors: Record<string, string> }}
- *   payload is the exact body for POST /api/bookings. It holds only test IDs: prices are never sent.
+ *   payload is the exact body for POST /api/bookings. It holds only IDs: prices are never sent.
  */
-export function prepareBooking({ testIds, unavailableCount = 0, date, time, visitType, details, location }, now = Date.now()) {
+export function prepareBooking({ testIds, packageId, unavailableCount = 0, date, time, visitType, details, location }, now = Date.now()) {
   const errors = {};
-  if (!testIds?.length) errors.form = BOOKING_MESSAGES.noTests;
+  if (packageId) {
+    // Checked by the server: the package must still be running
+  } else if (!testIds?.length) errors.form = BOOKING_MESSAGES.noTests;
   else if (unavailableCount > 0) errors.form = BOOKING_MESSAGES.unavailableTests;
 
   if (!date || !isValidDate(date)) errors.date = BOOKING_MESSAGES.date;
@@ -89,7 +93,7 @@ export function prepareBooking({ testIds, unavailableCount = 0, date, time, visi
   return {
     ok: true,
     payload: {
-      tests: testIds,
+      ...(packageId ? { packageId } : { tests: testIds }),
       appointmentDate: date,
       appointmentTime: time,
       visitType: visitType === 'lab_visit' ? 'lab_visit' : 'home_visit',

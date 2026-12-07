@@ -7,43 +7,12 @@ import { formatRupees, formatPercent } from './PriceTag';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { apiErrorMessage } from '../lib/apiError';
+import { compressPoster, dataUrlBytes, toLocalInput, POSTER_MAX_BYTES } from '../lib/posterImage';
 
 interface AdminOfferPanelProps {
   tests: BloodTest[];
   onOfferChanged: () => void; // Reload prices shown elsewhere in the app
 }
-
-const POSTER_MAX_WIDTH = 1600;
-const POSTER_MAX_BYTES = 2 * 1024 * 1024; // Matches the server limit
-
-// datetime-local inputs use the admin's local time without a timezone
-const toLocalInput = (iso: string) => {
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-
-// Shrinks large photos before upload, so posters stay small and load fast
-const compressPoster = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const image = new Image();
-    const url = URL.createObjectURL(file);
-    image.onload = () => {
-      const scale = Math.min(1, POSTER_MAX_WIDTH / image.width);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.85));
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('POSTER_UNREADABLE'));
-    };
-    image.src = url;
-  });
-
-const dataUrlBytes = (dataUrl: string) => Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
 
 const errorMessage = (err: any, t: TFunction, fallbackKey: string) => apiErrorMessage(err, t, fallbackKey);
 

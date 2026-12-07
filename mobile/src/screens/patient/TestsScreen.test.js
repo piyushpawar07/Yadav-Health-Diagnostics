@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { queryKeys } from '../../api/queryKeys';
 import { CartProvider } from '../../cart/CartProvider';
-import { renderWithData, TESTS } from '../../test-utils/fixtures';
+import { PACKAGE, renderWithData, TESTS } from '../../test-utils/fixtures';
 import { TestsScreen } from './TestsScreen';
 
 const mockNavigation = { navigate: jest.fn() };
@@ -65,5 +65,52 @@ describe('TestsScreen', () => {
     await renderTests();
     await fireEvent.press(screen.getByLabelText('Liver Function Test (LFT). Open details'));
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TestDetails', { testId: 't_lft' });
+  });
+});
+
+describe('TestsScreen health packages', () => {
+  const renderWithPackages = (params = {}, activeOffer = null) =>
+    renderWithData(
+      <CartProvider>
+        <TestsScreen navigation={mockNavigation} route={{ params }} />
+      </CartProvider>,
+      [[queryKeys.catalog, { tests: TESTS, activeOffer, packages: [PACKAGE] }]]
+    );
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('lists running packages above the tests with server prices and savings against regular prices', async () => {
+    await renderWithPackages();
+    expect(screen.getByText('Full Body Checkup')).toBeTruthy();
+    expect(screen.getByText('Includes 2 tests')).toBeTruthy();
+    expect(screen.getByText('₹599')).toBeTruthy();
+    expect(screen.getByText('Save ₹120 on the regular price')).toBeTruthy();
+    expect(screen.getByText('Individual tests')).toBeTruthy();
+  });
+
+  it('says festival discounts do not apply to packages while an offer runs', async () => {
+    await renderWithPackages({}, { name: 'Diwali', generalDiscountPercent: 20, endsAt: '2099-01-01T00:00:00.000Z', posterUrl: null });
+    expect(screen.getByText(/Festival discounts do not apply to packages/)).toBeTruthy();
+  });
+
+  it('finds a package by an included test, and hides it when nothing matches', async () => {
+    await renderWithPackages();
+    await fireEvent.changeText(screen.getByLabelText('Search tests'), 'cholesterol');
+    expect(screen.getByText('Full Body Checkup')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Search tests'), 'liver');
+    expect(screen.queryByText('Full Body Checkup')).toBeNull();
+  });
+
+  it('highlights the package opened from a home page poster', async () => {
+    await renderWithPackages({ query: '', highlightPackageId: PACKAGE.id, nonce: 2 });
+    const card = screen.getByTestId(`package-${PACKAGE.id}`);
+    expect(card.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ borderWidth: 2 })]));
+  });
+
+  it('asks a visitor to sign in before booking a package, and never adds it to the cart', async () => {
+    await renderWithPackages();
+    await fireEvent.press(screen.getByLabelText('Book this package'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Login');
+    expect(screen.queryByLabelText(/View cart/)).toBeNull();
   });
 });

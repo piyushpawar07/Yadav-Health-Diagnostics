@@ -42,3 +42,21 @@ const styles = StyleSheet.create({
   strongValue: { fontFamily: fontFamily.monoBold, fontSize: 20 },
   divider: { height: 1, backgroundColor: colors.border },
 });
+
+// A health package: the tests' regular price, the package saving and the package price (all from the server).
+// The saving is against regular prices only; festival discounts never apply to a package.
+export function PackageSummary({ pkg }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.box}>
+      {pkg.savings > 0 ? (
+        <>
+          <Row label={t('packages.regularTotal')} value={formatRupees(pkg.regularTotal)} />
+          <Row label={t('packages.savingsLine')} value={`-${formatRupees(pkg.savings)}`} tone="warningText" />
+          <View style={styles.divider} />
+        </>
+      ) : null}
+      <Row label={t('packages.packagePrice')} value={formatRupees(pkg.packagePrice)} strong />
+    </View>
+  );
+}

@@ -6,7 +6,8 @@ import { BOOKING_MESSAGES } from '../../booking/bookingRules';
 import { BookingDraftProvider } from '../../booking/BookingDraftProvider';
 import { upcomingDays } from '../../booking/schedule';
 import { CartProvider } from '../../cart/CartProvider';
-import { LAB_INFO, renderWithData, slotsFor, TESTS } from '../../test-utils/fixtures';
+import { LAB_INFO, PACKAGE, renderWithData, slotsFor, TESTS } from '../../test-utils/fixtures';
+import { cartStorage } from '../../cart/cartStorage';
 import { BookAppointmentScreen } from './BookAppointmentScreen';
 
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true }));
@@ -140,5 +141,54 @@ describe('BookAppointmentScreen', () => {
     await chooseLabVisitTomorrow();
     await fireEvent.press(screen.getByLabelText('Book appointment'));
     await waitFor(() => expect(screen.getByText(/check My Bookings before trying again/)).toBeTruthy());
+  });
+});
+
+describe('BookAppointmentScreen for a health package', () => {
+  async function renderPackageBooking(packages = [PACKAGE]) {
+    const view = await renderWithData(
+      <CartProvider>
+        <BookingDraftProvider>
+          <BookAppointmentScreen navigation={navigation} route={{ params: { packageId: PACKAGE.id } }} />
+        </BookingDraftProvider>
+      </CartProvider>,
+      [
+        [queryKeys.catalog, { tests: TESTS, activeOffer: null, packages }],
+        [queryKeys.labInfo, LAB_INFO],
+        [queryKeys.slots(tomorrow.date), slotsFor(3)],
+      ]
+    );
+    return view;
+  }
+
+  it('shows the package price, regular price and savings, and keeps the cart', async () => {
+    await renderPackageBooking();
+    // The saved cart (2 tests) is restored and left alone
+    await waitFor(() => expect(screen.getByText(/Your cart still has 2 tests/)).toBeTruthy());
+    expect(screen.getByText('₹719')).toBeTruthy(); // regular price
+    expect(screen.getByText('-₹120')).toBeTruthy();
+    expect(screen.getByText('₹599')).toBeTruthy();
+    expect(screen.getByLabelText('Book package for ₹599')).toBeTruthy();
+  });
+
+  it('sends only the package ID and leaves the cart as it was', async () => {
+    const booking = { id: 'b_pkg', totalAmount: 599, tests: [], appointmentDate: tomorrow.date, appointmentTime: SLOT, status: 'pending', visitType: 'lab_visit' };
+    createBookingRequest.mockResolvedValue(booking);
+    await renderPackageBooking();
+    await waitFor(() => expect(screen.getByText(/Your cart still has 2 tests/)).toBeTruthy());
+    cartStorage.save.mockClear();
+    await chooseLabVisitTomorrow();
+    await fireEvent.press(screen.getByLabelText('Book package for ₹599'));
+    await waitFor(() => expect(navigation.reset).toHaveBeenCalled());
+    expect(createBookingRequest).toHaveBeenCalledWith({ packageId: PACKAGE.id, appointmentDate: tomorrow.date, appointmentTime: SLOT, visitType: 'lab_visit' });
+    expect(navigation.reset.mock.calls[0][0].routes[1].params).toEqual({ booking, priceChanged: false });
+    expect(cartStorage.save).not.toHaveBeenCalledWith(expect.anything(), []);
+    expect(cartStorage.save).not.toHaveBeenCalledWith([]);
+  });
+
+  it('explains when the package is no longer available', async () => {
+    await renderPackageBooking([]);
+    expect(screen.getByText('Package not available')).toBeTruthy();
+    expect(createBookingRequest).not.toHaveBeenCalled();
   });
 });

@@ -89,7 +89,37 @@ export interface Booking {
   visitPincode?: string;
   visitLandmark?: string;
   visitLocation?: VisitLocation; // Saved once at booking, not tracked afterwards
+  package?: BookingPackageSnapshot; // Package bookings only
   createdAt: string;
+}
+
+// A bundle of existing tests sold together at one price. Separate from the festival offer.
+export interface HealthPackage {
+  id: string;
+  name: string;
+  description: string;
+  testIds: string[];       // Existing tests, no copies
+  packagePrice: number;    // Whole rupees, must be below the tests' regular total
+  startsAt: string;        // ISO timestamps
+  endsAt: string;
+  isActive: boolean;       // The admin's on/off switch
+  posterUpdatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Calculated on every request, never stored
+export type PackageStatus = 'off' | 'scheduled' | 'running' | 'expired' | 'needs_attention';
+
+// Copied into a package booking when it is made. Later package or price changes never alter it.
+// The per-test shares live only here, never in Booking.tests, so no screen mistakes them for test prices.
+export interface BookingPackageSnapshot {
+  id: string;
+  name: string;
+  description: string;
+  packagePrice: number;    // Always equals the booking's totalAmount
+  regularTotal: number;    // Sum of the tests' regular selling prices at booking time
+  tests: { id: string; testName: string; regularPrice: number; packageShare: number }[];
 }
 
 export interface PatientReport {
@@ -115,4 +145,19 @@ export interface LabInfo {
   updatedAt: string;
   frozenSlots?: string[];
   slotCapacities?: Record<string, number>; // Keyed like frozenSlots: "time" or "date_time"
+}
+
+// A running health package as patients see it (GET /api/tests → packages). Prices come from the server.
+// regularTotal is the tests' regular price before any festival discount; savings = regularTotal - packagePrice.
+export interface PublicPackage {
+  id: string;
+  name: string;
+  description: string;
+  packagePrice: number;
+  regularTotal: number;
+  savings: number;
+  startsAt: string;
+  endsAt: string;
+  posterUrl: string | null;
+  tests: { id: string; testName: string; regularPrice: number; sampleType: string; reportTime: string }[];
 }

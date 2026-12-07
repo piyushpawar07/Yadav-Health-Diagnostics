@@ -21,6 +21,10 @@ import {
   deleteAdminOfferPoster,
   getAdminOfferPoster
 } from '../controllers/offerController';
+import {
+  getAdminPackages, createAdminPackage, updateAdminPackage, deleteAdminPackage,
+  uploadAdminPackagePoster, deleteAdminPackagePoster, getAdminPackagePoster
+} from '../controllers/packageController';
 import { authenticateToken, requireAdmin } from '../middlewares/authMiddleware';
 
 const router = Router();
@@ -59,5 +63,14 @@ router.delete('/offer', deleteAdminOffer);
 router.get('/offer/poster', getAdminOfferPoster);
 router.put('/offer/poster', uploadAdminOfferPoster);
 router.delete('/offer/poster', deleteAdminOfferPoster);
+
+// Health Packages (separate from the festival offer)
+router.get('/packages', getAdminPackages);
+router.post('/packages', createAdminPackage);
+router.put('/packages/:id', updateAdminPackage);
+router.delete('/packages/:id', deleteAdminPackage);
+router.get('/packages/:id/poster', getAdminPackagePoster);
+router.put('/packages/:id/poster', uploadAdminPackagePoster);
+router.delete('/packages/:id/poster', deleteAdminPackagePoster);
 
 export default router;

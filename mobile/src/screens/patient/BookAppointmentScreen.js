@@ -10,7 +10,7 @@ import { useBookingDraft } from '../../booking/BookingDraftProvider';
 import { useCartDetails } from '../../cart/useCartDetails';
 import { DateRail } from '../../components/booking/DateRail';
 import { LocationPanel } from '../../components/booking/LocationPanel';
-import { OrderSummary } from '../../components/booking/OrderSummary';
+import { OrderSummary, PackageSummary } from '../../components/booking/OrderSummary';
 import { SlotGrid } from '../../components/booking/SlotGrid';
 import { VisitTypeOption } from '../../components/booking/VisitTypeOption';
 import { ErrorState } from '../../components/feedback/ErrorState';
@@ -24,6 +24,7 @@ import { TextField } from '../../components/ui/TextField';
 import { getCurrentLocation } from '../../location/currentLocation';
 import { labDirectionsUrl } from '../../maps/mapUrls';
 import { openExternal } from '../../utils/openExternal';
+import { formatRupees } from '../../utils/format';
 import { translate, useTranslation } from '../../i18n';
 
 
@@ -42,8 +43,9 @@ function Section({ title, children, error }) {
 }
 
 // The website's booking form: date, live time slots, home or lab visit, home-visit details with a
-// confirmed map pin, then the booking. Only test IDs are sent; the server sets every price.
-export function BookAppointmentScreen({ navigation }) {
+// confirmed map pin, then the booking. Only IDs are sent; the server sets every price.
+// Opened with route.params.packageId it books that health package on its own; the cart is left as it is.
+export function BookAppointmentScreen({ navigation, route }) {
   const { t } = useTranslation();
   const isFocused = useIsFocused();
   const queryClient = useQueryClient();
@@ -51,6 +53,8 @@ export function BookAppointmentScreen({ navigation }) {
   const labInfo = useLabInfo();
   const { cart, catalog, available, unavailableIds, totals, activeOffer } = useCartDetails();
   const slots = useSlots(draft.date, { subscribed: isFocused });
+  const packageId = route?.params?.packageId ?? null;
+  const pkg = packageId ? catalog.data?.packages?.find(item => item.id === packageId) ?? null : null;
 
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
@@ -90,6 +94,7 @@ export function BookAppointmentScreen({ navigation }) {
     if (submittingRef.current) return;
     setSubmitError(null);
     const result = prepareBooking({
+      packageId: pkg?.id,
       testIds: available.map(test => test.id),
       unavailableCount: unavailableIds.length,
       date: draft.date,
@@ -108,10 +113,10 @@ export function BookAppointmentScreen({ navigation }) {
     setErrors({});
     submittingRef.current = true;
     setSubmitting(true);
-    const totalShown = totals.total;
+    const totalShown = pkg ? pkg.packagePrice : totals.total;
     try {
       const booking = await createBookingRequest(result.payload);
-      cart.clear();
+      if (!pkg) cart.clear(); // A package booking leaves the cart as it was
       draft.markBooked();
       queryClient.invalidateQueries({ queryKey: queryKeys.myBookings });
       queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
@@ -137,7 +142,7 @@ export function BookAppointmentScreen({ navigation }) {
     }
   };
 
-  if (cart.count === 0) {
+  if (!packageId && cart.count === 0) {
     return (
       <Screen>
         <ErrorState
@@ -149,6 +154,18 @@ export function BookAppointmentScreen({ navigation }) {
     );
   }
   if (catalog.isPending) return <Screen><LoadingState message={t('common.loadingPrices')} /></Screen>;
+  // The package ended or was changed while the patient was here (the catalogue lists running packages only)
+  if (packageId && !pkg) {
+    return (
+      <Screen>
+        <ErrorState
+          title={t('packages.unavailableTitle')}
+          message={t('errors.PACKAGE_UNAVAILABLE')}
+          secondaryAction={{ title: t('common.browseTests'), icon: FlaskConical, onPress: () => navigation.navigate('MainTabs', { screen: t('common.tests') }) }}
+        />
+      </Screen>
+    );
+  }
 
   const lab = labInfo.data;
   const isHome = draft.visitType === 'home_visit';
@@ -252,20 +269,40 @@ export function BookAppointmentScreen({ navigation }) {
         </Section>
       ) : null}
 
-      <Card>
-        <AppText variant="subheading">{t('booking.yourTests')}</AppText>
-        {available.map(test => (
-          <AppText key={test.id} variant="small" color="textStrong">
-            • {test.testName}
+      {pkg ? (
+        <Card>
+          <AppText variant="subheading">{pkg.name}</AppText>
+          {pkg.tests.map(test => (
+            <AppText key={test.id} variant="small" color="textStrong">
+              • {test.testName}
+            </AppText>
+          ))}
+          <PackageSummary pkg={pkg} />
+          <AppText variant="small" color="textMuted">
+            {t('packages.priceFinal')}{cart.count > 0 ? ` ${t('packages.cartKept', { count: cart.count })}` : ''}
           </AppText>
-        ))}
-        <OrderSummary totals={totals} offerName={activeOffer?.name} />
-      </Card>
+        </Card>
+      ) : (
+        <Card>
+          <AppText variant="subheading">{t('booking.yourTests')}</AppText>
+          {available.map(test => (
+            <AppText key={test.id} variant="small" color="textStrong">
+              • {test.testName}
+            </AppText>
+          ))}
+          <OrderSummary totals={totals} offerName={activeOffer?.name} />
+        </Card>
+      )}
 
-      {unavailableIds.length > 0 ? <InlineAlert tone="warning" message={BOOKING_MESSAGES.unavailableTests} /> : null}
+      {!pkg && unavailableIds.length > 0 ? <InlineAlert tone="warning" message={BOOKING_MESSAGES.unavailableTests} /> : null}
       {submitError ? <InlineAlert tone="error" message={submitError} /> : null}
 
-      <Button title={submitting ? 'Booking…' : t('booking.bookAppointment')} icon={CalendarCheck} loading={submitting} onPress={submit} />
+      <Button
+        title={submitting ? 'Booking…' : pkg ? t('packages.bookNow', { price: formatRupees(pkg.packagePrice) }) : t('booking.bookAppointment')}
+        icon={CalendarCheck}
+        loading={submitting}
+        onPress={submit}
+      />
     </Screen>
   );
 }

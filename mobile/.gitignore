@@ -47,6 +47,8 @@ yarn-error.*
 
 # Throwaway backend data for local testing (scripts/test-backend.mjs)
 .test-backend/
+# Throwaway data for the website package demo (scripts/test-website-packages.mjs)
+.test-website-packages/
 .release-tools/
 credentials.json
 *service-account*.json

@@ -50,6 +50,7 @@ export function BookingConfirmedScreen({ route, navigation }) {
       ) : null}
 
       <Card>
+        {booking.package ? <Detail label={t('packages.badge')} value={booking.package.name} /> : null}
         <Detail label={t('common.tests')} value={booking.tests.map(test => test.testName).join(', ')} />
         <Detail label={t('common.date')} value={formatDate(booking.appointmentDate)} />
         <Detail label={t('common.time')} value={booking.appointmentTime} />
@@ -64,6 +65,16 @@ export function BookingConfirmedScreen({ route, navigation }) {
             </AppText>
             <AppText style={styles.money} color="warningText">
               -{formatRupees(savings)}
+            </AppText>
+          </View>
+        ) : null}
+        {booking.package && booking.package.regularTotal > booking.totalAmount ? (
+          <View style={styles.row}>
+            <AppText variant="body" color="warningText" style={styles.flex}>
+              {t('packages.savedOn', { regular: formatRupees(booking.package.regularTotal) })}
+            </AppText>
+            <AppText style={styles.money} color="warningText">
+              -{formatRupees(booking.package.regularTotal - booking.totalAmount)}
             </AppText>
           </View>
         ) : null}
@@ -87,7 +98,8 @@ export function BookingConfirmedScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
   detail: { gap: spacing.xxs },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
+  flex: { flex: 1 },
   money: { fontFamily: fontFamily.mono, fontSize: 15 },
   total: { fontFamily: fontFamily.monoBold, fontSize: 20 },
 });

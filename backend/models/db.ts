@@ -2,7 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { User, BloodTest, Booking, PatientReport, LabInfo, FestivalOffer } from '../../frontend/src/types';
+import { User, BloodTest, Booking, PatientReport, LabInfo, FestivalOffer, HealthPackage } from '../../frontend/src/types';
 
 export interface LocalDatabase {
   users: User[];
@@ -12,11 +12,14 @@ export interface LocalDatabase {
   reports: PatientReport[];
   labInfo: LabInfo;
   offer: FestivalOffer | null; // At most one festival offer at a time
+  packages: HealthPackage[];   // Health packages, separate from the festival offer
 }
 
 const DB_FILE = path.join(process.cwd(), 'db.json');
 // Used only when MongoDB is not configured
 const OFFER_POSTER_FILE = path.join(process.cwd(), 'offer-poster.json');
+// Without MongoDB, each package's poster is one file in this folder
+const PACKAGE_POSTER_DIR = path.join(process.cwd(), 'package-posters');
 
 export const DEFAULT_LAB_INFO: LabInfo = {
   labName: 'Yadav Health Diagnostics',
@@ -98,6 +101,23 @@ const BookingSchema = new mongoose.Schema({
     accuracy: { type: Number },
     pinConfirmed: { type: Boolean },
   },
+  // Package bookings only: the snapshot taken at booking time. Without this entry MongoDB would drop it.
+  package: {
+    type: new mongoose.Schema({
+      id: { type: String, required: true },
+      name: { type: String, required: true },
+      description: { type: String, default: '' },
+      packagePrice: { type: Number, required: true },
+      regularTotal: { type: Number, required: true },
+      tests: [new mongoose.Schema({
+        id: { type: String, required: true },
+        testName: { type: String, required: true },
+        regularPrice: { type: Number, required: true },
+        packageShare: { type: Number, required: true },
+      }, { _id: false })],
+    }, { _id: false }),
+    default: undefined, // Normal bookings get no package field at all
+  },
   createdAt: { type: String, required: true },
 });
 
@@ -136,9 +156,31 @@ const FestivalOfferSchema = new mongoose.Schema({
   updatedAt: { type: String, required: true },
 }, { minimize: false });
 
+const HealthPackageSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true },
+  name: { type: String, required: true },
+  description: { type: String, default: '' },
+  testIds: { type: [String], required: true },
+  packagePrice: { type: Number, required: true },
+  startsAt: { type: String, required: true },
+  endsAt: { type: String, required: true },
+  isActive: { type: Boolean, required: true },
+  posterUpdatedAt: { type: String, default: null },
+  createdAt: { type: String, required: true },
+  updatedAt: { type: String, required: true },
+});
+
 // Kept out of the main sync and load, so a large image never slows other requests
 const OfferPosterSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
+  contentType: { type: String, required: true },
+  data: { type: Buffer, required: true },
+});
+
+// One document per package. A separate collection from the festival offer's poster, so removing
+// the offer (which empties its poster collection) can never remove a package's poster.
+const PackagePosterSchema = new mongoose.Schema({
+  packageId: { type: String, required: true, unique: true },
   contentType: { type: String, required: true },
   data: { type: Buffer, required: true },
 });
@@ -152,6 +194,8 @@ export const MongoPatientReport = mongoose.models.PatientReport || mongoose.mode
 export const MongoLabInfo = mongoose.models.LabInfo || mongoose.model('LabInfo', LabInfoSchema);
 export const MongoFestivalOffer = mongoose.models.FestivalOffer || mongoose.model('FestivalOffer', FestivalOfferSchema);
 export const MongoOfferPoster = mongoose.models.OfferPoster || mongoose.model('OfferPoster', OfferPosterSchema);
+export const MongoHealthPackage = mongoose.models.HealthPackage || mongoose.model('HealthPackage', HealthPackageSchema);
+export const MongoPackagePoster = mongoose.models.PackagePoster || mongoose.model('PackagePoster', PackagePosterSchema);
 
 let isConnected = false;
 let _localDbCache: LocalDatabase | null = null;
@@ -244,7 +288,7 @@ export async function fetchMongoDatabase(): Promise<LocalDatabase | null> {
 
   try {
     // In parallel: each query is a round trip to Atlas, so running them one by one added up
-    const [users, passwordsDoc, tests, bookings, reports, labInfoDoc, offerDoc] = await Promise.all([
+    const [users, passwordsDoc, tests, bookings, reports, labInfoDoc, offerDoc, packages] = await Promise.all([
       (MongoUser as any).find({}).lean(),
       (MongoPassword as any).find({}).lean(),
       (MongoBloodTest as any).find({}).lean(),
@@ -252,6 +296,7 @@ export async function fetchMongoDatabase(): Promise<LocalDatabase | null> {
       (MongoPatientReport as any).find({}).select('-reportFileUrl').lean(),
       (MongoLabInfo as any).findOne({}).lean(),
       (MongoFestivalOffer as any).findOne({}).lean(),
+      (MongoHealthPackage as any).find({}).lean(),
     ]);
 
     // Reconstruct passwords record object
@@ -275,6 +320,7 @@ export async function fetchMongoDatabase(): Promise<LocalDatabase | null> {
       reports: cleanDocs(reports) as PatientReport[],
       labInfo: normalizedLabInfo,
       offer: offerDoc ? (({ _id, __v, ...rest }) => rest)(offerDoc) as FestivalOffer : null,
+      packages: cleanDocs(packages) as HealthPackage[],
     };
   } catch (error) {
     console.error('MongoDB: Error fetching items:', error);
@@ -380,6 +426,16 @@ export async function syncMongoDatabase(data: LocalDatabase): Promise<void> {
     } else {
       await MongoFestivalOffer.deleteMany({});
     }
+
+    // 8. Sync Health Packages
+    if (data.packages.length > 0) {
+      await (MongoHealthPackage as any).bulkWrite(data.packages.map(pkg => ({
+        replaceOne: { filter: { id: pkg.id }, replacement: pkg, upsert: true },
+      })));
+      await MongoHealthPackage.deleteMany({ id: { $nin: data.packages.map(p => p.id) } });
+    } else {
+      await MongoHealthPackage.deleteMany({});
+    }
   } catch (error) {
     console.error('MongoDB: Error syncing to MongoDB:', error);
   }
@@ -395,7 +451,8 @@ export function readDb(): LocalDatabase {
       bookings: [],
       reports: [],
       labInfo: DEFAULT_LAB_INFO,
-      offer: null
+      offer: null,
+      packages: [],
     };
     
     // No accounts are created with built-in passwords. Create the admin with:
@@ -499,6 +556,7 @@ export function readDb(): LocalDatabase {
       ? { ...DEFAULT_LAB_INFO, ...(fileData.labInfo as Partial<LabInfo>), frozenSlots: Array.isArray((fileData.labInfo as any).frozenSlots) ? (fileData.labInfo as any).frozenSlots : [] }
       : DEFAULT_LAB_INFO,
     offer: fileData.offer && typeof fileData.offer === 'object' ? fileData.offer : null,
+    packages: Array.isArray(fileData.packages) ? fileData.packages : [],
   };
   _localDbCache = normalizedData;
   return _localDbCache!;
@@ -550,6 +608,43 @@ export async function deleteOfferPoster(): Promise<void> {
     return;
   }
   if (fs.existsSync(OFFER_POSTER_FILE)) fs.unlinkSync(OFFER_POSTER_FILE);
+}
+
+// Package IDs are made by the server ('pkg_' + hex). Anything else never becomes a file name.
+function packagePosterFile(packageId: string): string {
+  if (!/^pkg_[a-f0-9]{12}$/.test(packageId)) throw new Error('Invalid package id for a poster file.');
+  return path.join(PACKAGE_POSTER_DIR, `${packageId}.json`);
+}
+
+export async function getPackagePoster(packageId: string): Promise<OfferPoster | null> {
+  if (isConnected) {
+    const doc = await (MongoPackagePoster as any).findOne({ packageId }).lean();
+    return doc ? { contentType: doc.contentType, data: Buffer.from(doc.data.buffer ?? doc.data) } : null;
+  }
+  const file = packagePosterFile(packageId);
+  if (!fs.existsSync(file)) return null;
+  const saved = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  return { contentType: saved.contentType, data: Buffer.from(saved.base64, 'base64') };
+}
+
+export async function savePackagePoster(packageId: string, poster: OfferPoster): Promise<void> {
+  if (isConnected) {
+    await MongoPackagePoster.updateOne({ packageId }, { $set: { ...poster, packageId } }, { upsert: true });
+    return;
+  }
+  const file = packagePosterFile(packageId);
+  fs.mkdirSync(PACKAGE_POSTER_DIR, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ contentType: poster.contentType, base64: poster.data.toString('base64') }));
+}
+
+// Removes one package's poster only
+export async function deletePackagePoster(packageId: string): Promise<void> {
+  if (isConnected) {
+    await MongoPackagePoster.deleteOne({ packageId });
+    return;
+  }
+  const file = packagePosterFile(packageId);
+  if (fs.existsSync(file)) fs.unlinkSync(file);
 }
 
 // Ensure database file is initialized at startup

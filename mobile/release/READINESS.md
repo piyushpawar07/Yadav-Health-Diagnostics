@@ -57,3 +57,24 @@ Legend: [x] done within stated scope; [ ] pending, unverified, or blocked.
 - [ ] Record build ID, source revision, version/versionCode, SHA-256, upload certificate and validation evidence.
 - [ ] Validate AAB; install Play-generated APKs or Play internal-track delivery.
 - [ ] Confirm Play review/approval and release state in Console. Nothing is published based on these files alone.
+
+## Known temporary limitation: package bookings in the installed app
+
+Health packages (website and backend first, Android app in Phase 5) add a `package` snapshot to package
+bookings. The app source now supports packages (Phase 5): the Home posters row, packages in the Tests tab,
+package booking, and package bookings in My Bookings, booking details, the confirmation and admin orders.
+App builds made before Phase 5, including the current preview APK, do not know this field:
+
+- [ ] Build and install an app version with package support, and check it on a phone.
+- [ ] Remove this section once every user has an app build with package support.
+
+What those older builds show for a package booking (checked by `npm run check-package-booking-api`, which
+runs the older builds' own parsing code from git on real backend replies):
+
+- The booking still appears in My Bookings, and the total shown is the package price (`totalAmount`), the
+  authoritative amount. The app never adds up test lines to make a total.
+- Each test line shows the test's **regular** price, with no discount markings and no savings line. There is
+  no "Package" label, so the lines add up to the regular total (for example ₹1,269) while the total shows the
+  package price (for example ₹999). Nothing shown is wrong, but the package is not explained.
+- Per-test package shares are never shown: they exist only in the `package` snapshot, which older builds ignore.
+- Older builds cannot book packages; they have no package screens.

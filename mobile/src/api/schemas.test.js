@@ -73,3 +73,31 @@ describe('bookings reply', () => {
     expect(myBookingsReplySchema.parse({ bookings: [booking] }).bookings[0].visitType).toBe('home_visit');
   });
 });
+
+describe('health packages', () => {
+  const pkg = {
+    id: 'pkg_1', name: 'Full Body', description: 'Yearly', packagePrice: 999, regularTotal: 1269, savings: 270,
+    startsAt: '2026-11-01T00:00:00.000Z', endsAt: '2026-12-01T00:00:00.000Z', posterUrl: '/api/packages/pkg_1/poster?v=1',
+    tests: [{ id: 't1', testName: 'CBC', regularPrice: 299, sampleType: 'Blood', reportTime: '12 Hours' }],
+  };
+  const booking = { id: 'b1', patientId: 'u_1', tests: [{ id: 't1', testName: 'CBC', sellingPrice: 299 }], totalAmount: 250, appointmentDate: '2026-11-09', appointmentTime: '09:00 AM - 11:00 AM', status: 'pending', visitType: 'lab_visit', createdAt: '2026-11-08' };
+  const snapshot = { id: 'pkg_1', name: 'Full Body', description: '', packagePrice: 250, regularTotal: 299, tests: [{ id: 't1', testName: 'CBC', regularPrice: 299, packageShare: 250 }] };
+
+  it('keeps the running packages the catalogue sends', () => {
+    expect(catalogReplySchema.parse({ tests: [], activeOffer: null, packages: [pkg] }).packages).toEqual([pkg]);
+  });
+
+  it('works with a server that sends no packages, and skips a damaged one', () => {
+    expect(catalogReplySchema.parse({ tests: [] }).packages).toEqual([]);
+    expect(catalogReplySchema.parse({ tests: [], packages: 'bad' }).packages).toEqual([]);
+    expect(catalogReplySchema.parse({ tests: [], packages: [pkg, { id: 'x' }, { ...pkg, id: 'pkg_2', tests: [] }] }).packages.map(p => p.id)).toEqual(['pkg_1']);
+  });
+
+  it('keeps the package snapshot on a booking, and keeps the booking if the snapshot is damaged', () => {
+    expect(myBookingsReplySchema.parse({ bookings: [{ ...booking, package: snapshot }] }).bookings[0].package).toEqual(snapshot);
+    const [kept] = myBookingsReplySchema.parse({ bookings: [{ ...booking, package: { name: 5 } }] }).bookings;
+    expect(kept.id).toBe('b1');
+    expect(kept.package).toBeUndefined();
+    expect(myBookingsReplySchema.parse({ bookings: [booking] }).bookings[0]).not.toHaveProperty('package');
+  });
+});

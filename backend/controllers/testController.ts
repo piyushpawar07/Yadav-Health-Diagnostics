@@ -1,6 +1,7 @@
 import { readDbAsync } from '../models/db';
 import { isAdminRequest } from '../middlewares/authMiddleware';
 import { getActiveOffer, withPricing, toActiveOfferSummary } from '../services/offerService';
+import { getBookablePackages, toPublicPackage } from '../services/packageService';
 
 export const getTests = async (req: any, res: any) => {
   const db = await readDbAsync();
@@ -18,7 +19,11 @@ export const getTests = async (req: any, res: any) => {
     return withPricing(rest as typeof t, offer);
   });
 
-  res.json({ tests: mappedTests, activeOffer: toActiveOfferSummary(offer) });
+  // Running health packages, shown above the individual tests. Added as a new field, so older app
+  // versions, which ignore fields they do not know, keep working.
+  const packages = getBookablePackages(db).map(pkg => toPublicPackage(pkg, db));
+
+  res.json({ tests: mappedTests, activeOffer: toActiveOfferSummary(offer), packages });
 };
 
 export const getTestById = async (req: any, res: any) => {
