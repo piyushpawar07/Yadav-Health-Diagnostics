@@ -14,13 +14,15 @@ import { pickUpload } from './adminFiles';
 
 const localDate = value => value ? new Date(new Date(value).getTime() + 330 * 60000).toISOString().slice(0, 16) : '';
 const offerState = offer => (new Date() < new Date(offer.startsAt) ? 'scheduled' : new Date() >= new Date(offer.endsAt) ? 'expired' : 'active');
-export function AdminOffersScreen() {
+export function AdminOffersScreen({ navigation }) {
   const { t } = useTranslation();
   const query = useAdminData('offer'); const tests = useAdminData('tests'); const write = useAdminWrite(); const action = useAction();
   const [draft, setDraft] = useState(null); const [poster, setPoster] = useState(null);
   const offer = query.data?.offer;
   const startEdit = () => setDraft(offer ? { ...offer, generalDiscountPercent: String(offer.generalDiscountPercent), startsAt: localDate(offer.startsAt), endsAt: localDate(offer.endsAt) } : { name: '', generalDiscountPercent: '', startsAt: '', endsAt: '', testDiscounts: {} });
   return <AdminPage query={query} title={t('admin.offers.title')}>
+    {/* Health packages are separate from the festival offer; they are managed on their own screen */}
+    {navigation && <Button title={t('admin.packages.openFromOffers')} variant="secondary" onPress={() => navigation.navigate('AdminPackages')} />}
     {action.feedback}
     {offer ? <Card><AppText variant="subheading">{offer.name}</AppText><AppText>{t('admin.offers.commonDiscount', { percent: offer.generalDiscountPercent })}</AppText><AppText>{t('admin.offers.period', { start: localDate(offer.startsAt), end: localDate(offer.endsAt) })}</AppText><AppText>{t(`admin.offers.${offerState(offer)}`)}</AppText></Card> : <AppText>{t('admin.offers.none')}</AppText>}
     <Button title={offer ? t('admin.offers.edit') : t('admin.offers.create')} onPress={startEdit} disabled={action.busy} />

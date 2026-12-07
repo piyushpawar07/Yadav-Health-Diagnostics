@@ -2,9 +2,11 @@ import { ArrowUpDown, FlaskConical, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { useCatalog } from '../../api/catalog';
+import { useAuth } from '../../auth/AuthProvider';
 import { useCart } from '../../cart/CartProvider';
 import { filterTests, getCategories, SORT_OPTIONS, sortTests } from '../../catalog/catalog';
 import { CartBar } from '../../components/cart/CartBar';
+import { PackageCard } from '../../components/packages/PackageCard';
 import { ErrorState } from '../../components/feedback/ErrorState';
 import { LoadingState } from '../../components/feedback/LoadingState';
 import { TestCard } from '../../components/tests/TestCard';
@@ -23,7 +25,11 @@ export function TestsScreen({ navigation, route }) {
   const { t } = useTranslation();
   const catalog = useCatalog();
   const cart = useCart();
+  const { isSignedIn } = useAuth();
   const searchRef = useRef(null);
+  const listRef = useRef(null);
+  const packageLayout = useRef({ section: null, cards: {} });
+  const [highlightId, setHighlightId] = useState(route.params?.highlightPackageId ?? null);
   const [query, setQuery] = useState(route.params?.query ?? '');
   const [category, setCategory] = useState(null);
   const [sort, setSort] = useState('recommended');
@@ -36,6 +42,7 @@ export function TestsScreen({ navigation, route }) {
     setSeenNonce(nonce);
     setQuery(route.params?.query ?? '');
     setCategory(null);
+    setHighlightId(route.params?.highlightPackageId ?? null);
   }
   const focusSearch = route.params?.focusSearch;
   useEffect(() => {
@@ -43,6 +50,28 @@ export function TestsScreen({ navigation, route }) {
   }, [nonce, focusSearch]);
 
   const tests = catalog.data?.tests;
+  const packages = catalog.data?.packages;
+  // Packages match by their name, description or any included test, like the website
+  const visiblePackages = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return (packages ?? []).filter(pkg => !text || pkg.name.toLowerCase().includes(text) || pkg.description.toLowerCase().includes(text) || pkg.tests.some(test => test.testName.toLowerCase().includes(text)));
+  }, [packages, query]);
+
+  // Scrolls to the package opened from a Home poster once its position is known
+  const scrollToHighlight = useCallback(() => {
+    const { section, cards } = packageLayout.current;
+    const cardY = cards[highlightId];
+    if (highlightId && section !== null && cardY !== undefined) {
+      listRef.current?.scrollToOffset({ offset: Math.max(0, section + cardY), animated: true });
+    }
+  }, [highlightId]);
+  useEffect(() => {
+    const timer = setTimeout(scrollToHighlight, 250);
+    return () => clearTimeout(timer);
+  }, [scrollToHighlight, nonce]);
+
+  // A package is booked on its own (never through the cart). Booking needs an account.
+  const onBookPackage = useCallback(pkg => (isSignedIn ? navigation.navigate('BookAppointment', { packageId: pkg.id }) : navigation.navigate('Login')), [isSignedIn, navigation]);
   const categories = useMemo(() => getCategories(tests ?? []), [tests]);
   const visible = useMemo(() => sortTests(filterTests(tests ?? [], { query, category }), sort), [tests, query, category, sort]);
 
@@ -91,6 +120,24 @@ export function TestsScreen({ navigation, route }) {
           </AppText>
         </View>
       ) : null}
+      {visiblePackages.length > 0 ? (
+        <View style={styles.packages} onLayout={event => { packageLayout.current.section = event.nativeEvent.layout.y + spacing.lg; scrollToHighlight(); }}>
+          <AppText variant="heading">{t('packages.sectionTitle')}</AppText>
+          <AppText variant="small" color="textSecondary">
+            {t('packages.sectionHelp')}{offer ? ` ${t('packages.festivalNote')}` : ''}
+          </AppText>
+          {visiblePackages.map(pkg => (
+            <PackageCard
+              key={pkg.id}
+              pkg={pkg}
+              highlighted={pkg.id === highlightId}
+              onBook={onBookPackage}
+              onLayout={event => { packageLayout.current.cards[pkg.id] = event.nativeEvent.layout.y; if (pkg.id === highlightId) scrollToHighlight(); }}
+            />
+          ))}
+          <AppText variant="heading" style={styles.testsTitle}>{t('packages.testsTitle')}</AppText>
+        </View>
+      ) : null}
       <AppText variant="small" color="textMuted" accessibilityLiveRegion="polite">
         {visible.length} {visible.length === 1 ? 'test' : 'tests'}
       </AppText>
@@ -100,12 +147,13 @@ export function TestsScreen({ navigation, route }) {
   return (
     <Screen padded={false} edges={[]}>
       <FlatList
+        ref={listRef}
         data={visible}
         keyExtractor={test => test.id}
         renderItem={({ item }) => <TestCard test={item} inCart={cart.ids.includes(item.id)} onOpen={onOpen} onAdd={onAdd} />}
         extraData={cart.ids}
         ListHeaderComponent={header}
-        ListEmptyComponent={
+        ListEmptyComponent={visiblePackages.length > 0 ? null : (
           <View style={styles.empty}>
             <FlaskConical color={colors.textMuted} size={36} />
             <AppText variant="heading" align="center">
@@ -115,7 +163,7 @@ export function TestsScreen({ navigation, route }) {
               {t('tests.emptyText')}
             </AppText>
           </View>
-        }
+        )}
         contentContainerStyle={styles.list}
         refreshControl={<PullToRefresh refreshing={refreshing} onRefresh={onRefresh} />}
         keyboardShouldPersistTaps="handled"
@@ -144,5 +192,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.warningSoft,
   },
   flex: { flex: 1 },
+  packages: { gap: spacing.md },
+  testsTitle: { marginTop: spacing.sm },
   empty: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxxl, paddingHorizontal: spacing.lg },
 });

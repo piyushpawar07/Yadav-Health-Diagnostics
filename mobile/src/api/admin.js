@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { apiClient } from './client';
 import { endpoints } from './endpoints';
 import { parseReply } from './parseReply';
-import { adminAnalyticsSchema, adminBookingSchema, adminLabSchema, adminOfferSchema, adminTestSchema, reportSchema, userSchema } from './schemas';
+import { adminAnalyticsSchema, adminBookingSchema, adminLabSchema, adminOfferSchema, adminPackageSchema, adminTestSchema, reportSchema, userSchema } from './schemas';
 
 const replies = {
   tests: z.object({ tests: z.array(adminTestSchema) }),
@@ -13,6 +13,7 @@ const replies = {
   patients: z.object({ patients: z.array(userSchema) }),
   reports: z.object({ reports: z.array(reportSchema) }),
   offer: z.object({ offer: adminOfferSchema.nullable() }),
+  packages: z.object({ packages: z.array(adminPackageSchema) }),
   labInfo: z.object({ labInfo: adminLabSchema }),
   analytics: adminAnalyticsSchema,
 };

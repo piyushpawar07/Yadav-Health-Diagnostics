@@ -6,9 +6,9 @@ import {
   TrendingUp, Users, Database, Clock, FlaskConical, AlertCircle,
   TrendingDown, Star, ChevronRight, Lock, Map, Trash2, Edit3,
   CheckCircle, RefreshCw, Eye, EyeOff, ShieldAlert, Upload, HelpCircle,
-  Download, PlusCircle, Heart, Sparkles, Zap, Menu, X
+  Download, PlusCircle, Heart, Sparkles, Zap, Menu, X, Package as PackageIcon
 } from 'lucide-react';
-import { User, BloodTest, Booking, PatientReport, LabInfo, ActiveOfferSummary } from './types';
+import { User, BloodTest, Booking, PatientReport, LabInfo, ActiveOfferSummary, PublicPackage } from './types';
 import TestCard from './components/TestCard';
 import LabMap from './components/LabMap';
 import ReportViewer, { getSafeReportUrl } from './components/ReportViewer';
@@ -17,6 +17,9 @@ import LabLogo from './components/LabLogo';
 import PriceTag, { formatRupees } from './components/PriceTag';
 import OfferBanner from './components/OfferBanner';
 import AdminOfferPanel from './components/AdminOfferPanel';
+import AdminPackagesPanel from './components/AdminPackagesPanel';
+import PackageCard from './components/PackageCard';
+import PackagePosterRow from './components/PackagePosterRow';
 import { HomeVisitForm, VisitDetailsPanel, VisitDetails } from './components/HomeVisit';
 import axiosClient from './lib/axios';
 import { loadSavedCartIds, saveCartIds } from './lib/cartStorage';
@@ -67,7 +70,7 @@ export default function App() {
   const [view, setView] = useState<'home' | 'search' | 'cart' | 'bookings' | 'reports' | 'about' | 'login' | 'register' | 'admin-login' | 'admin-dashboard'>('home');
   
   // Admin selected sub-tab
-  const [adminSubTab, setAdminSubTab] = useState<'orders' | 'tests' | 'offers' | 'analytics' | 'location' | 'patients'>('orders');
+  const [adminSubTab, setAdminSubTab] = useState<'orders' | 'tests' | 'offers' | 'packages' | 'analytics' | 'location' | 'patients'>('orders');
 
   // Slots availability state
   const [slotsAvailability, setSlotsAvailability] = useState<{timeSlot: string; bookedCount: number; maxSlots: number; remainingSlots: number}[]>([]);
@@ -334,6 +337,24 @@ export default function App() {
   const [bookingSuccess, setBookingSuccess] = useState<Booking | null>(null);
   const [bookingPriceChanged, setBookingPriceChanged] = useState(false);
   const [activeOffer, setActiveOffer] = useState<ActiveOfferSummary | null>(null);
+  // Running health packages from the catalogue. A package is booked on its own, never through the cart:
+  // bookingPackage is the package being booked on the booking page (the cart is left untouched meanwhile).
+  const [packages, setPackages] = useState<PublicPackage[]>([]);
+  const [bookingPackage, setBookingPackage] = useState<PublicPackage | null>(null);
+  const [highlightPackageId, setHighlightPackageId] = useState<string | null>(null);
+
+  // A package opened from a home page poster: scroll to it in Search Tests; the highlight ends on leaving
+  useEffect(() => {
+    if (view !== 'search') {
+      if (highlightPackageId) setHighlightPackageId(null);
+      return;
+    }
+    if (!highlightPackageId) return;
+    const timer = setTimeout(() => {
+      document.getElementById(`package-${highlightPackageId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [view, highlightPackageId]);
   const [lockDate, setLockDate] = useState<string>('');
 
   // Helper to generate next 7 days for the interactive slot calendar
@@ -391,6 +412,7 @@ export default function App() {
       const testsRes = await axiosClient.get('/api/tests');
       setTests(testsRes.data.tests);
       setActiveOffer(testsRes.data.activeOffer ?? null);
+      setPackages(testsRes.data.packages ?? []);
       
       const labRes = await axiosClient.get('/api/lab-info');
       setLabInfo(labRes.data.labInfo);
@@ -655,7 +677,7 @@ export default function App() {
       return;
     }
 
-    if (cart.length === 0) return;
+    if (!bookingPackage && cart.length === 0) return;
     if (!appointmentDate || !appointmentTime) {
       alert(t('bookingAlerts.pickSlot'));
       return;
@@ -688,8 +710,9 @@ export default function App() {
 
     setBookingLoading(true);
     try {
+      // A package booking sends only the package ID; the server sets its tests and price
       const res = await axiosClient.post('/api/bookings', {
-        tests: cart.map(t => t.id),
+        ...(bookingPackage ? { packageId: bookingPackage.id } : { tests: cart.map(t => t.id) }),
         appointmentDate,
         appointmentTime,
         visitType,
@@ -697,17 +720,24 @@ export default function App() {
       });
 
       const data = res.data;
-      setBookingPriceChanged(data.booking.totalAmount !== getCartTotal());
+      setBookingPriceChanged(data.booking.totalAmount !== (bookingPackage ? bookingPackage.packagePrice : getCartTotal()));
       setBookingSuccess(data.booking);
       fetchTestsAndLabInfo();
       setVisitDetails(d => ({ ...d, visitLocation: null }));
       setAppointmentTime('');
-      setCart([]);
+      if (bookingPackage) setBookingPackage(null); // The cart stays as it was
+      else setCart([]);
       fetchPatientSpecificData(token);
       setView('bookings');
     } catch (err: any) {
       alert(apiErrorMessage(err, t, 'bookingAlerts.failed'));
       if (appointmentDate) fetchSlotsAvailability(appointmentDate);
+      // The package ended or changed while the patient was booking: show the current packages instead
+      if (bookingPackage && err?.response?.data?.code === 'PACKAGE_UNAVAILABLE') {
+        setBookingPackage(null);
+        fetchTestsAndLabInfo();
+        setView('search');
+      }
     } finally {
       setBookingLoading(false);
     }
@@ -834,6 +864,24 @@ export default function App() {
     test.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // Packages match by their name, description or any included test
+  const query = searchQuery.trim().toLowerCase();
+  const filteredPackages = packages.filter(pkg => !query ||
+    pkg.name.toLowerCase().includes(query) ||
+    pkg.description.toLowerCase().includes(query) ||
+    pkg.tests.some(test => test.testName.toLowerCase().includes(query)));
+
+  const openPackageFromPoster = (packageId: string) => {
+    setSearchQuery(''); // so the highlighted package is not filtered out
+    setHighlightPackageId(packageId);
+    setView('search');
+  };
+
+  const startPackageBooking = (pkg: PublicPackage) => {
+    setBookingPackage(pkg);
+    setView('cart');
+  };
+
   return (
     <div id="diagnostics-app-container" className="min-h-screen bg-slate-950 font-sans text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-slate-950">
       
@@ -873,7 +921,7 @@ export default function App() {
             {/* Cart Widget - Hide for admin */}
             {(!user || user.role === 'patient') && (
               <button
-                onClick={() => setView('cart')}
+                onClick={() => { setBookingPackage(null); setView('cart'); }}
                 aria-label={t('nav.cartWithCount', { count: cart.length })}
                 className="relative p-2 text-slate-300 hover:text-emerald-400 cursor-pointer hover:bg-slate-900 border border-transparent hover:border-slate-800 rounded-xl transition shrink-0"
               >
@@ -1076,7 +1124,12 @@ export default function App() {
               exit={{ opacity: 0 }}
               className="space-y-16"
             >
-              {activeOffer && <OfferBanner offer={activeOffer} onBrowse={() => setView('search')} />}
+              {(activeOffer || packages.length > 0) && (
+                <div className="space-y-6">
+                  {activeOffer && <OfferBanner offer={activeOffer} onBrowse={() => setView('search')} />}
+                  <PackagePosterRow packages={packages} onOpen={openPackageFromPoster} />
+                </div>
+              )}
 
               {/* Hero showcase */}
               <div className="relative pt-8 pb-12 flex flex-col md:flex-row items-center gap-12 border-b border-slate-900/40">
@@ -1569,6 +1622,24 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Health packages, above the individual tests */}
+              {filteredPackages.length > 0 && (
+                <section aria-label={t('packages.sectionTitle')} className="space-y-4">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-slate-100">{t('packages.sectionTitle')}</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {t('packages.sectionHelp')}{activeOffer && ` ${t('packages.festivalNote')}`}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredPackages.map(pkg => (
+                      <PackageCard key={pkg.id} pkg={pkg} highlighted={pkg.id === highlightPackageId} onBook={startPackageBooking} />
+                    ))}
+                  </div>
+                  <h3 className="text-lg font-extrabold text-slate-100 pt-4">{t('packages.testsTitle')}</h3>
+                </section>
+              )}
+
               {filteredTests.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {filteredTests.map((test) => (
@@ -1583,7 +1654,7 @@ export default function App() {
                     />
                   ))}
                 </div>
-              ) : (
+              ) : filteredPackages.length === 0 && (
                 <div className="text-center py-20 bg-slate-900/20 border border-slate-900 rounded-3xl p-8 max-w-md mx-auto">
                   <FlaskConical className="h-12 w-12 text-slate-600 mx-auto mb-4" />
                   <h4 className="text-slate-300 font-bold">{t('search.emptyTitle')}</h4>
@@ -1603,14 +1674,67 @@ export default function App() {
               className="space-y-8"
             >
               <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{t('cart.title')}</h2>
-                <p className="text-slate-400 text-sm mt-1">{t('cart.subtitle')}</p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100">{bookingPackage ? t('packages.bookTitle') : t('cart.title')}</h2>
+                <p className="text-slate-400 text-sm mt-1">{bookingPackage ? t('packages.bookSubtitle') : t('cart.subtitle')}</p>
               </div>
 
-              {cart.length > 0 ? (
+              {bookingPackage || cart.length > 0 ? (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                   
+                  {/* A package is booked on its own: shown instead of the cart, which is kept as it is */}
+                  {bookingPackage && (
+                    <div className="lg:col-span-7 space-y-4">
+                      <div className="bg-slate-900 border border-amber-500/30 p-5 rounded-xl text-slate-100 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                              <PackageIcon className="h-3 w-3" /> {t('packages.badge')}
+                            </span>
+                            <h4 className="font-bold text-base text-slate-100 break-words">{bookingPackage.name}</h4>
+                            {bookingPackage.description && <p className="text-xs text-slate-400 break-words">{bookingPackage.description}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => { setBookingPackage(null); setView('search'); }}
+                            aria-label={t('packages.removeFromBooking', { name: bookingPackage.name })}
+                            title={t('packages.removeFromBooking', { name: bookingPackage.name })}
+                            className="p-2.5 shrink-0 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                          >
+                            <Trash2 className="h-4.5 w-4.5" />
+                          </button>
+                        </div>
+                        <ul className="space-y-1 text-sm text-slate-300">
+                          {bookingPackage.tests.map(test => (
+                            <li key={test.id} className="flex items-start gap-2">
+                              <FlaskConical className="h-3.5 w-3.5 text-slate-500 shrink-0 mt-0.5" />
+                              <span className="break-words">{test.testName}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="flex justify-between items-center px-4 pt-4 border-t border-slate-900 text-sm text-slate-400">
+                        <span>{t('packages.regularTotal')}</span>
+                        <span className="font-mono line-through">{formatRupees(bookingPackage.regularTotal)}</span>
+                      </div>
+                      {bookingPackage.savings > 0 && (
+                        <div className="flex justify-between items-center px-4 text-sm font-semibold text-amber-300">
+                          <span>{t('packages.savingsLine')}</span>
+                          <span className="font-mono">-{formatRupees(bookingPackage.savings)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between items-center p-4 border-t border-slate-900 font-bold text-slate-200">
+                        <span>{t('packages.packagePrice')}</span>
+                        <span className="text-xl text-emerald-400 font-mono">{formatRupees(bookingPackage.packagePrice)}</span>
+                      </div>
+                      <p className="px-4 text-[11px] text-slate-500">
+                        {t('packages.priceFinal')}{cart.length > 0 && ` ${t('packages.cartKept', { count: cart.length })}`}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Cart catalog */}
+                  {!bookingPackage && (
                   <div className="lg:col-span-7 space-y-4">
                     {cart.map((item) => (
                       <div key={item.id} className="flex justify-between items-center bg-slate-900 border border-slate-850 p-4 rounded-xl text-slate-100 gap-4">
@@ -1641,6 +1765,7 @@ export default function App() {
                       <span className="text-xl text-emerald-400 font-mono">₹{getCartTotal()}</span>
                     </div>
                   </div>
+                  )}
 
                   {/* Booking formulation block */}
                   <div className="lg:col-span-5 bg-slate-900 border border-slate-800/80 p-6 rounded-2xl space-y-6">
@@ -1855,7 +1980,7 @@ export default function App() {
                         disabled={bookingLoading}
                         className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold rounded-xl transition duration-200 shadow-md shadow-emerald-500/10 "
                       >
-                        {bookingLoading ? t('cart.booking') : t('cart.book')}
+                        {bookingLoading ? t('cart.booking') : bookingPackage ? t('packages.bookNow', { price: formatRupees(bookingPackage.packagePrice) }) : t('cart.book')}
                       </button>
                     </form>
                   </div>
@@ -1931,6 +2056,25 @@ export default function App() {
                       {/* Diagnostic Items & Total Price */}
                       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                         <div className="space-y-2">
+                          {b.package ? (
+                            // Package bookings: details from the snapshot saved at booking time. Test lines show no
+                            // prices, because the patient paid one package price for all of them.
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                                <PackageIcon className="h-3 w-3" /> {t('packages.badge')}
+                              </span>
+                              <p className="font-bold text-slate-100 break-words">{b.package.name}</p>
+                              <ul className="space-y-1 text-sm text-slate-300 font-medium">
+                                {b.package.tests.map(pt => (
+                                  <li key={pt.id} className="flex items-center gap-2">
+                                    <FlaskConical className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                    <span>{pt.testName}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </>
+                          ) : (
+                            <>
                           <p className="text-xs uppercase font-bold text-slate-500 tracking-wider">{t('bookings.panels')}</p>
                           <ul className="space-y-1 text-sm text-slate-300 font-medium">
                             {b.tests.map((t, idx) => (
@@ -1944,11 +2088,19 @@ export default function App() {
                               </li>
                             ))}
                           </ul>
+                            </>
+                          )}
                         </div>
 
                         <div className="text-left md:text-right">
                           <p className="text-[11px] text-slate-500 uppercase tracking-widest font-mono">{t('bookings.invoice')}</p>
                           <p className="text-lg font-bold text-emerald-400 font-mono">₹{b.totalAmount}</p>
+                          {b.package && b.package.regularTotal > b.totalAmount && (
+                            <>
+                              <p className="text-[11px] text-slate-500">{t('packages.regular')} <span className="line-through font-mono">{formatRupees(b.package.regularTotal)}</span></p>
+                              <p className="text-[11px] text-amber-300 font-semibold">{t('packages.saved', { amount: formatRupees(b.package.regularTotal - b.totalAmount) })}</p>
+                            </>
+                          )}
                           {b.offerName && <p className="text-[11px] text-amber-300 font-semibold">{t('bookings.offerApplied', { offer: b.offerName })}</p>}
                         </div>
                       </div>
@@ -2902,7 +3054,7 @@ export default function App() {
                   </div>
 
                   {/* PRIMARY VIEWPORTS COLLAPSIBLE TABS (MANAGEMENT AREA) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2 border-b border-slate-900 pb-3 w-full">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-7 gap-2 border-b border-slate-900 pb-3 w-full">
                     <button
                       onClick={() => setAdminSubTab('orders')}
                       aria-pressed={adminSubTab === 'orders'}
@@ -2980,6 +3132,19 @@ export default function App() {
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>{t('admin.tabOffers')}</span>
                     </button>
+
+                    <button
+                      onClick={() => setAdminSubTab('packages')}
+                      aria-pressed={adminSubTab === 'packages'}
+                      className={`px-3 py-2.5 text-xs font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 w-full text-center ${
+                        adminSubTab === 'packages'
+                          ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/10'
+                          : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-850'
+                      }`}
+                    >
+                      <PackageIcon className="h-3.5 w-3.5" />
+                      <span>{t('admin.tabPackages')}</span>
+                    </button>
                   </div>
 
                   <div className="space-y-8">
@@ -3039,9 +3204,42 @@ export default function App() {
                                       </div>
                                     </td>
                                     <td className="p-4">
+                                      {/* Package bookings: the details come from the snapshot saved when the patient booked */}
+                                      {bk.package && (
+                                        <div className="mb-1 space-y-0.5">
+                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                                            <PackageIcon className="h-2.5 w-2.5" /> {t('admin.packageBadge')}
+                                          </span>
+                                          <p className="font-bold text-slate-200 max-w-[180px] break-words">{bk.package.name}</p>
+                                        </div>
+                                      )}
                                       <p className="truncate max-w-[160px]" title={bk.tests.map(x=>x.testName).join(', ')}>
                                         {bk.tests.map(x => x.testName).join(', ')}
                                       </p>
+                                      {bk.package && (
+                                        <details className="mt-1 text-[10px]">
+                                          <summary className="cursor-pointer text-amber-300 font-semibold select-none">{t('admin.packageDetails')}</summary>
+                                          <table className="mt-1.5 w-full min-w-[220px]">
+                                            <thead className="text-slate-500 uppercase tracking-wider text-[9px]">
+                                              <tr><th className="py-1 pr-2">{t('admin.packageColTest')}</th><th className="py-1 pr-2">{t('admin.packageColRegular')}</th><th className="py-1">{t('admin.packageColShare')}</th></tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-850">
+                                              {bk.package.tests.map(pt => (
+                                                <tr key={pt.id}>
+                                                  <td className="py-1 pr-2 text-slate-300">{pt.testName}</td>
+                                                  <td className="py-1 pr-2 font-mono text-slate-500">{formatRupees(pt.regularPrice)}</td>
+                                                  <td className="py-1 font-mono text-emerald-400">{formatRupees(pt.packageShare)}</td>
+                                                </tr>
+                                              ))}
+                                              <tr className="font-bold">
+                                                <td className="py-1 pr-2 text-slate-300">{t('admin.packageTotal')}</td>
+                                                <td className="py-1 pr-2 font-mono text-slate-500">{formatRupees(bk.package.regularTotal)}</td>
+                                                <td className="py-1 font-mono text-emerald-400">{formatRupees(bk.package.packagePrice)}</td>
+                                              </tr>
+                                            </tbody>
+                                          </table>
+                                        </details>
+                                      )}
                                     </td>
                                     <td className="p-4 whitespace-nowrap">
                                       <p className="font-semibold text-slate-200">{bk.appointmentDate}</p>
@@ -3072,7 +3270,10 @@ export default function App() {
                                         );
                                       })()}
                                     </td>
-                                    <td className="p-4 font-mono font-bold text-emerald-400">₹{bk.totalAmount}</td>
+                                    <td className="p-4 font-mono font-bold text-emerald-400">
+                                      ₹{bk.totalAmount}
+                                      {bk.package && <p className="text-[10px] font-normal text-slate-500 line-through">{formatRupees(bk.package.regularTotal)}</p>}
+                                    </td>
                                     <td className="p-4">
                                       <div className="flex flex-col gap-1.5 min-w-[125px]">
                                         <select
@@ -3815,6 +4016,10 @@ export default function App() {
                       <AdminOfferPanel tests={tests} onOfferChanged={fetchTestsAndLabInfo} />
                     )}
 
+                    {adminSubTab === 'packages' && (
+                      <AdminPackagesPanel onPackagesChanged={fetchTestsAndLabInfo} />
+                    )}
+
                     {adminSubTab === 'patients' && (
                       <div className="bg-slate-900 border border-slate-800/80 p-6 rounded-2xl shadow-xl w-full space-y-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
@@ -3876,6 +4081,9 @@ export default function App() {
             )}
 
             <div className="mt-5 space-y-2 text-left text-sm bg-slate-950/50 border border-slate-800 rounded-xl p-4">
+              {bookingSuccess.package && (
+                <p className="text-slate-300"><span className="text-slate-500">{t('packages.successPackage')}</span>{bookingSuccess.package.name}</p>
+              )}
               <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.tests')}</span>{bookingSuccess.tests.map(t => t.testName).join(', ')}</p>
               <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.date')}</span>{formatDate(bookingSuccess.appointmentDate, i18n.language)}</p>
               <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.time')}</span>{bookingSuccess.appointmentTime}</p>
@@ -3889,6 +4097,9 @@ export default function App() {
                   <p className="text-amber-300"><span className="text-slate-500">{t('bookingSuccess.savings', { offer: bookingSuccess.offerName })}</span>-{formatRupees(savings)}</p>
                 );
               })()}
+              {bookingSuccess.package && bookingSuccess.package.regularTotal > bookingSuccess.totalAmount && (
+                <p className="text-amber-300"><span className="text-slate-500">{t('packages.successSavings', { regular: formatRupees(bookingSuccess.package.regularTotal) })}</span>-{formatRupees(bookingSuccess.package.regularTotal - bookingSuccess.totalAmount)}</p>
+              )}
               <p className="text-slate-300"><span className="text-slate-500">{t('bookingSuccess.total')}</span>₹{bookingSuccess.totalAmount}</p>
             </div>
 

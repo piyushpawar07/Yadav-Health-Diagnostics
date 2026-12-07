@@ -11,10 +11,15 @@
     "check:bundle": "expo export --platform android --output-dir dist",
     "test-backend": "node scripts/test-backend.mjs",
     "test-backend:email": "node scripts/test-backend.mjs --email",
+    "test-website-packages": "node scripts/test-website-packages.mjs",
     "brand-assets": "node scripts/generate-brand-assets.mjs",
     "leaflet-bundle": "node scripts/generate-leaflet-bundle.mjs",
     "check-admin-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-admin-api.mjs",
-    "check-patient-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-patient-api.mjs"
+    "check-patient-api": "node --require ./scripts/lib/nodeAppStubs.cjs --import ../node_modules/tsx/dist/loader.mjs scripts/check-patient-api.mjs",
+    "check-packages-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-packages-api.mjs",
+    "check-package-booking-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-booking-api.mjs",
+    "check-package-posters-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-posters-api.mjs",
+    "check-package-rules": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-rules.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",

@@ -36,6 +36,10 @@ export const endpoints = {
   offers: {
     poster: '/api/offers/poster',
   },
+  // A package's poster. The catalogue gives each package its posterUrl (this path plus a version).
+  packages: {
+    poster: packageId => `/api/packages/${id(packageId)}/poster`,
+  },
   // Admin routes. The backend checks the admin role on every one of them.
   admin: {
     analytics: '/api/admin/analytics',
@@ -50,5 +54,8 @@ export const endpoints = {
     labInfo: '/api/admin/lab-info',
     offer: '/api/admin/offer',
     offerPoster: '/api/admin/offer/poster',
+    packages: '/api/admin/packages',
+    package: packageId => `/api/admin/packages/${id(packageId)}`,
+    packagePoster: packageId => `/api/admin/packages/${id(packageId)}/poster`,
   },
 };

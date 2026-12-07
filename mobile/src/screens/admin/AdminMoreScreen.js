@@ -1,4 +1,4 @@
-import { Building2, ChevronRight, LogOut, Users } from 'lucide-react-native';
+import { Building2, ChevronRight, LogOut, Package, Users } from 'lucide-react-native';
 import { Pressable, StyleSheet } from 'react-native';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppInfo } from '../../components/ui/AppInfo';
@@ -12,8 +12,9 @@ import { useConfirmSignOut } from '../../hooks/useConfirmSignOut';
 import { translatedMap, useTranslation } from '../../i18n';
 import { colors, MIN_TOUCH_SIZE, spacing } from '../../theme';
 
-const LABELS = translatedMap({ AdminLabSettings: 'admin.more.labSettings', AdminPatients: 'admin.more.patients' });
+const LABELS = translatedMap({ AdminPackages: 'admin.packages.title', AdminLabSettings: 'admin.more.labSettings', AdminPatients: 'admin.more.patients' });
 const LINKS = [
+  { route: 'AdminPackages', icon: Package },
   { route: 'AdminLabSettings', icon: Building2 },
   { route: 'AdminPatients', icon: Users },
 ];

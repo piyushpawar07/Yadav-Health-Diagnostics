@@ -1,7 +1,7 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthProvider';
-import { AdminLabSettingsScreen, AdminPatientsScreen } from '../screens/admin/AdminSectionScreens';
+import { AdminLabSettingsScreen, AdminPackagesScreen, AdminPatientsScreen } from '../screens/admin/AdminSectionScreens';
 import { AdminBookingDetailsScreen } from '../screens/admin/AdminOrdersScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
@@ -41,6 +41,7 @@ export function RootNavigator() {
             <Stack.Screen name="AdminBookingDetails" component={AdminBookingDetailsScreen} options={{ title: t('nav.bookingReports') }} />
             <Stack.Screen name="AdminLabSettings" component={AdminLabSettingsScreen} options={{ title: t('nav.labSettings') }} />
             <Stack.Screen name="AdminPatients" component={AdminPatientsScreen} options={{ title: 'Patients' }} />
+            <Stack.Screen name="AdminPackages" component={AdminPackagesScreen} options={{ title: t('admin.packages.title') }} />
           </Stack.Group>
         ) : (
           <>

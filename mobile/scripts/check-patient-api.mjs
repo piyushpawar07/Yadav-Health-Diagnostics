@@ -16,7 +16,7 @@ const appModule = async file => {
   const loaded = await import(new URL(`../src/${file}`, import.meta.url).href);
   return { ...loaded.default, ...loaded };
 };
-const { catalogReplySchema, myBookingsReplySchema, myReportsReplySchema, slotsReplySchema, bookingReplySchema } = await appModule('api/schemas.js');
+const { catalogReplySchema, myBookingsReplySchema, myReportsReplySchema, slotsReplySchema, bookingReplySchema, adminBookingSchema } = await appModule('api/schemas.js');
 const { buildCart, bookingSavings } = await appModule('cart/cartTotals.js');
 const { BOOKING_MESSAGES, prepareBooking } = await appModule('booking/bookingRules.js');
 const { addDays, getSlotState, nowInIndia } = await appModule('booking/schedule.js');
@@ -59,7 +59,13 @@ try {
   const passwords = await createDatabase({ dataDir, port: PORT, accounts });
   server = startServer({ dataDir, port: PORT, jwtSecret: randomSecret() });
   const health = await waitUntilUp(PORT);
-  check('test backend runs without any database connection', health.databaseConnected === false);
+  // With CHECK_MONGODB_URI the backend must be connected to that MongoDB (localBackend.mjs only accepts one on
+  // this computer); without it, it must run on its JSON file with no database connection at all.
+  if (process.env.CHECK_MONGODB_URI) {
+    check('test backend is connected to the throwaway MongoDB on this computer', health.databaseConnected === true);
+  } else {
+    check('test backend runs without any database connection', health.databaseConnected === false);
+  }
 
   const adminToken = await signIn('admin@example.test', passwords.u_admin, 'admin');
   const tokenA = await signIn('a@example.test', passwords.u_patient_a, 'patient');
@@ -119,6 +125,7 @@ try {
   const booked = await call('POST', '/bookings', { token: tokenA, body: tampered });
   const booking = bookingReplySchema.parse(booked.json).booking;
   check('booking created (lab visit)', booked.status === 201, `status ${booked.status} ${booked.json?.error ?? ''}`);
+  check('the booking reply sends the patient no basePrice', !hasBasePrice(booked.json));
   check("cart total shown by the app = amount charged by the server", booking.totalAmount === cart.totals.total, `app ${cart.totals.total}, server ${booking.totalAmount}`);
   check('a tampered price in the request is ignored', booking.totalAmount !== 1);
   check("savings shown by the app = savings stored with the booking", bookingSavings(booking) === cart.totals.savings, `app ${cart.totals.savings}, booking ${bookingSavings(booking)}`);
@@ -202,6 +209,8 @@ try {
     ['POST', '/admin/reports/upload'], ['GET', '/admin/reports'], ['GET', '/admin/patients'], ['PUT', '/admin/lab-info'],
     ['GET', '/admin/offer'], ['PUT', '/admin/offer'], ['DELETE', '/admin/offer'],
     ['GET', '/admin/offer/poster'], ['PUT', '/admin/offer/poster'], ['DELETE', '/admin/offer/poster'],
+    ['GET', '/admin/packages'], ['POST', '/admin/packages'], ['PUT', '/admin/packages/pkg_000000000000'], ['DELETE', '/admin/packages/pkg_000000000000'],
+    ['GET', '/admin/packages/pkg_000000000000/poster'], ['PUT', '/admin/packages/pkg_000000000000/poster'], ['DELETE', '/admin/packages/pkg_000000000000/poster'],
   ];
   const opened = [];
   for (const [method, url] of adminRoutes) {
@@ -217,6 +226,44 @@ try {
     const res = await call(method, url, { body: method === 'POST' ? labBooking.payload : undefined });
     check(`signed out: ${method} ${url} is refused (401)`, res.status === 401, `status ${res.status}`);
   }
+
+  // ---------- Health packages: the app's schemas and booking rules against the real server ----------
+  // The festival offer is still running here, which must not change the package price.
+  const packagePrice = t1.sellingPrice + t3.sellingPrice - 100;
+  const createdPackage = await call('POST', '/admin/packages', {
+    token: adminToken,
+    body: { name: 'Check Package', description: 'Two tests', testIds: [t1.id, t3.id], packagePrice, startsAt: new Date(Date.now() - 60 * 1000).toISOString(), endsAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString() },
+  });
+  const packageId = createdPackage.json?.package?.id;
+  check('admin creates a health package', createdPackage.status === 201 && packageId, `status ${createdPackage.status}`);
+  const rawPackages = await call('GET', '/tests', { token: tokenA });
+  catalog = catalogReplySchema.parse(rawPackages.json);
+  const listedPackage = catalog.packages.find(p => p.id === packageId);
+  check('catalogue: the app sees the running package with the server totals', listedPackage?.packagePrice === packagePrice && listedPackage.regularTotal === t1.sellingPrice + t3.sellingPrice && listedPackage.savings === 100);
+  check('catalogue: a running festival offer does not change the package price', catalog.activeOffer && listedPackage?.packagePrice === packagePrice);
+  check('catalogue: packages carry no basePrice', !hasBasePrice(rawPackages.json.packages));
+
+  const day3 = addDays(india.date, 3);
+  const day3Slot = slotsReplySchema.parse((await call('GET', `/slots/availability?date=${day3}`)).json).slots.find(slot => getSlotState(slot, day3).state === 'available');
+  const packageRequest = prepareBooking({ packageId, date: day3, time: day3Slot.timeSlot, visitType: 'lab_visit' });
+  check('booking rules: a package request holds the package ID only (no test IDs, no prices)', packageRequest.ok && packageRequest.payload.packageId === packageId && !('tests' in packageRequest.payload) && !JSON.stringify(packageRequest.payload).match(/price|amount/i));
+  const packageBooked = await call('POST', '/bookings', { token: tokenA, body: packageRequest.payload });
+  const packageReply = bookingReplySchema.safeParse(packageBooked.json);
+  check('package booking created and matches the app schema', packageBooked.status === 201 && packageReply.success, `status ${packageBooked.status} ${packageBooked.json?.error ?? ''}`);
+  const packageBooking = packageReply.data?.booking;
+  check('package booking: charged the package price', packageBooking?.totalAmount === packagePrice);
+  check('package booking: the app keeps the snapshot, and the shares add up to the total', packageBooking?.package?.id === packageId && packageBooking.package.tests.reduce((sum, test) => sum + test.packageShare, 0) === packagePrice);
+  check('package booking: the reply sends no basePrice', !hasBasePrice(packageBooked.json));
+  check('package booking: no festival saving or offer name is shown for it', packageBooking && bookingSavings(packageBooking) === 0 && !packageBooking.offerName);
+  const duplicatePackage = await call('POST', '/bookings', { token: tokenA, body: packageRequest.payload });
+  check('the same package on the same day cannot be booked twice (409)', duplicatePackage.status === 409, `status ${duplicatePackage.status}`);
+
+  const adminView = (await call('GET', '/admin/bookings', { token: adminToken })).json.bookings.find(b => b.id === packageBooking?.id);
+  check("admin booking list: the app's admin schema keeps the package snapshot", adminBookingSchema.safeParse(adminView).data?.package?.packagePrice === packagePrice);
+  await call('DELETE', `/admin/packages/${packageId}`, { token: adminToken });
+  const afterDelete = myBookingsReplySchema.parse((await call('GET', '/bookings/my-bookings', { token: tokenA })).json).bookings.find(b => b.id === packageBooking?.id);
+  check('deleting the package leaves the booking and its snapshot unchanged', afterDelete?.package?.name === 'Check Package' && afterDelete.totalAmount === packagePrice);
+  check('a deleted package is no longer listed', !catalogReplySchema.parse((await call('GET', '/tests')).json).packages.some(p => p.id === packageId));
 
   // ---------- Ending the offer restores normal prices at once ----------
   await call('DELETE', '/admin/offer', { token: adminToken });

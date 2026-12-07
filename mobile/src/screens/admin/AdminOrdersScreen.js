@@ -28,7 +28,7 @@ export function AdminOrdersScreen({ navigation }) {
     <TextField label={t('admin.orders.filterDate')} value={date} onChangeText={setDate} />
     <Choices values={['All', ...BOOKING_STATUSES]} value={status} onChange={setStatus} labelFor={statusLabel} />
     <Results items={bookings.filter(b => matches(search, b.patientName, b.patientEmail, b.id, b.tests.map(test => test.testName).join(' ')) && (status === 'All' || b.status === status) && (!date || b.appointmentDate === date))}>{b => <Card key={b.id}>
-      <AppText variant="subheading">{b.patientName}</AppText><AppText>{b.id} · {t(`status.${b.status}`)}</AppText><AppText>{b.appointmentDate} · {b.appointmentTime}</AppText><AppText>{t(`visitType.${b.visitType}`)} · {money(b.totalAmount)}</AppText>
+      <AppText variant="subheading">{b.patientName}</AppText><AppText>{b.id} · {t(`status.${b.status}`)}</AppText><AppText>{b.appointmentDate} · {b.appointmentTime}</AppText><AppText>{t(`visitType.${b.visitType}`)} · {money(b.totalAmount)}</AppText>{b.package && <AppText color="warningText">{t('admin.orders.packageLine', { name: b.package.name, regular: money(b.package.regularTotal) })}</AppText>}
       <Button title={t('admin.orders.details')} variant="secondary" onPress={() => navigation.navigate('AdminBookingDetails', { bookingId: b.id })} />
     </Card>}</Results>
   </AdminPage>;
@@ -43,8 +43,18 @@ export function AdminBookingDetailsScreen({ route }) {
     {action.feedback}
     {booking ? <>
       <Card><AppText variant="subheading">{booking.patientName}</AppText><AppText>{booking.patientEmail}</AppText><AppText>{t('admin.orders.patient', { id: booking.id, patient: booking.patientId })}</AppText><AppText>{booking.appointmentDate} · {booking.appointmentTime}</AppText><AppText>{t(`visitType.${booking.visitType}`)} · {t(`status.${booking.status}`)}</AppText>
+        {booking.package ? <>
+          {/* Package booking: charged the package price; each test's share comes from the snapshot saved at booking */}
+          <AppText variant="bodyStrong" color="warningText">{t('admin.orders.packageTitle', { name: booking.package.name })}</AppText>
+          {booking.package.tests.map(pt => {
+            const base = booking.tests.find(test => test.id === pt.id)?.basePrice;
+            return <AppText key={pt.id}>{t('admin.orders.packageTestLine', { name: pt.testName, regular: money(pt.regularPrice), share: money(pt.packageShare), base: base === undefined ? t('admin.orders.unavailable') : money(base) })}</AppText>;
+          })}
+          <AppText variant="bodyStrong">{t('admin.orders.packageCharged', { amount: money(booking.totalAmount), regular: money(booking.package.regularTotal) })}</AppText>
+        </> : <>
         {booking.tests.map(test => <AppText key={test.id}>{t('admin.orders.testLine', { name: test.testName, price: money(test.sellingPrice), base: test.basePrice === undefined ? t('admin.orders.unavailable') : money(test.basePrice) })}</AppText>)}
         <AppText>{t('admin.orders.totalCharged', { amount: money(booking.totalAmount) })} {booking.offerName ? `· ${booking.offerName}` : ''}</AppText>
+        </>}
         {booking.visitType === 'home_visit' && <><AppText>{booking.contactPhone}</AppText><AppText>{booking.visitAddress} · {booking.visitArea} · {booking.visitPincode}</AppText><AppText>{booking.visitLandmark || t('admin.orders.noLandmark')}</AppText>
         {booking.visitLocation && <Button title={t('admin.orders.directions')} variant="secondary" onPress={() => openExternal(`https://www.google.com/maps/dir/?api=1&destination=${booking.visitLocation.latitude},${booking.visitLocation.longitude}`)} />}</>}
       </Card>

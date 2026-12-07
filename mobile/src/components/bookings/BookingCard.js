@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, ChevronRight, House } from 'lucide-react-native';
+import { Building2, CalendarDays, ChevronRight, House, Package } from 'lucide-react-native';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { VISIT_TYPE_LABELS } from '../../booking/bookingStatus';
@@ -36,11 +36,23 @@ export const BookingCard = memo(function BookingCard({ booking, onOpen }) {
           {VISIT_TYPE_LABELS[booking.visitType]}
         </AppText>
       </View>
+      {booking.package ? (
+        <View style={styles.line}>
+          <Package color={colors.warningText} size={16} />
+          <AppText variant="bodyStrong" color="warningText" style={styles.flex} numberOfLines={1}>
+            {booking.package.name}
+          </AppText>
+        </View>
+      ) : null}
       <AppText variant="small" color="textStrong" numberOfLines={2}>
         {booking.tests.map(test => test.testName).join(', ')}
       </AppText>
       <View style={styles.bottomRow}>
-        {booking.offerName ? (
+        {booking.package && booking.package.regularTotal > booking.totalAmount ? (
+          <AppText variant="small" color="warningText" style={styles.flex} numberOfLines={1}>
+            {t('packages.saved', { amount: formatRupees(booking.package.regularTotal - booking.totalAmount) })}
+          </AppText>
+        ) : booking.offerName ? (
           <AppText variant="small" color="warningText" style={styles.flex} numberOfLines={1}>
             {t('bookings.applied', { offer: booking.offerName })}
           </AppText>

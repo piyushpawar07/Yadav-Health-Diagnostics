@@ -20,6 +20,14 @@ describe('prepareBooking', () => {
     });
   });
 
+  it('books a package by its ID alone: no test IDs and no prices', () => {
+    const result = prepareBooking({ ...base, testIds: [], packageId: 'pkg_1' }, NOW);
+    expect(result).toEqual({
+      ok: true,
+      payload: { packageId: 'pkg_1', appointmentDate: '2026-11-09', appointmentTime: '09:00 AM - 11:00 AM', visitType: 'lab_visit' },
+    });
+  });
+
   it('cleans home visit details the same way as the server', () => {
     const result = prepareBooking({ ...base, visitType: 'home_visit', details: homeDetails, location: confirmedPin }, NOW);
     expect(result.payload).toMatchObject({

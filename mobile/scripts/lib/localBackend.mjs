@@ -52,11 +52,14 @@ function localMongoUri() {
   return uri;
 }
 
-export function startServer({ dataDir, port, jwtSecret, stdio = 'ignore', localMail = null, mongo = true }) {
+// website: true also serves the website from source (frontend/, through Vite) on the same port, with email
+// still disabled. Vite reads env files only from the test-data folder, so the production API address is never used.
+export function startServer({ dataDir, port, jwtSecret, stdio = 'ignore', localMail = null, mongo = true, website = false }) {
   const emailEnv = localMail ? Object.fromEntries(MAIL_KEYS.map(key => [key, localMail[key] ?? ''])) : {};
   return spawn(process.execPath, ['--import', pathToFileURL(tsxLoader).href, serverEntry], {
     cwd: dataDir,
     env: { ...process.env, ...SAFE_ENV, ...emailEnv,
+      ...(website && { NODE_ENV: 'development', LOCAL_TEST_WEBSITE_ROOT: repoRoot, VITE_API_URL: '' }),
       ...(localMail && { NODE_ENV: 'development', APP_URL: localMail.appUrl, LOCAL_TEST_WEBSITE_ROOT: repoRoot, VITE_API_URL: '' }),
       PORT: String(port), JWT_SECRET: jwtSecret, MONGODB_URI: mongo ? localMongoUri() : '' },
     stdio,

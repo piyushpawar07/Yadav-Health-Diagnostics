@@ -4,6 +4,7 @@ import { SLOT_TIMES, getSlotCapacity } from '../../frontend/src/lib/slots';
 import { sendHomeVisitAlert } from '../utils/telegram';
 import { getActiveOffer } from '../services/offerService';
 import { getTestPricing } from '../../frontend/src/lib/offers';
+import { allocatePackageShares, getPackageStatus } from '../../frontend/src/lib/packages';
 
 const getHomeVisitDetails = (body: any) => {
   const contactPhone = String(body.contactPhone || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
@@ -97,9 +98,19 @@ export const createBooking = (req: any, res: any) => {
 };
 
 const processBooking = async (req: any, res: any) => {
-  const { tests: testIds, appointmentDate, appointmentTime, visitType } = req.body;
-  
-  if (!testIds || !Array.isArray(testIds) || testIds.length === 0) {
+  const { appointmentDate, appointmentTime, visitType, packageId } = req.body;
+  let testIds = req.body.tests;
+
+  // A package is booked on its own: never together with individual tests (those use the cart)
+  const isPackageBooking = packageId !== undefined;
+  if (isPackageBooking) {
+    if (testIds !== undefined) {
+      return res.status(400).json({ error: 'A package is booked on its own, without other tests.', code: 'BOOKING_PACKAGE_WITH_TESTS' });
+    }
+    if (typeof packageId !== 'string' || packageId === '') {
+      return res.status(400).json({ error: 'This package is not available. Please choose again.', code: 'PACKAGE_UNAVAILABLE' });
+    }
+  } else if (!testIds || !Array.isArray(testIds) || testIds.length === 0) {
     return res.status(400).json({ error: 'Please select at least one lab test to schedule an appointment.', code: 'BOOKING_TESTS_REQUIRED' });
   }
   
@@ -123,6 +134,17 @@ const processBooking = async (req: any, res: any) => {
 
   const db = await readDbAsync();
 
+  // Only a running package can be booked: not off, scheduled, expired, or with an inactive or deleted test,
+  // or a price no longer below its tests' regular total. Its tests come from the server, never the request.
+  const pkg = isPackageBooking ? db.packages.find(p => p.id === packageId) : undefined;
+  if (isPackageBooking) {
+    if (!pkg || getPackageStatus(pkg, db.tests) !== 'running') {
+      return res.status(400).json({ error: 'This package is no longer available. Please refresh and choose again.', code: 'PACKAGE_UNAVAILABLE' });
+    }
+    testIds = pkg.testIds;
+  }
+
+  // For a package, every included test is checked, so no test is booked twice on one date
   const duplicate = db.bookings.find(b =>
     b.patientId === req.user.id &&
     b.appointmentDate === appointmentDate &&
@@ -166,9 +188,31 @@ const processBooking = async (req: any, res: any) => {
   // Resolve tests and calculate total. Prices always come from the server, never the request.
   const resolvedTests: Booking['tests'] = [];
   let totalAmount = 0;
-  const offer = getActiveOffer(db);
+  let packageSnapshot: Booking['package'];
+  // Package prices are final: the festival offer never applies to a package booking
+  const offer = isPackageBooking ? null : getActiveOffer(db);
 
-  for (const tid of testIds) {
+  if (pkg) {
+    // Running packages only contain existing, active tests (checked above)
+    const included = pkg.testIds.map(id => db.tests.find(t => t.id === id)!);
+    const shares = allocatePackageShares(pkg.packagePrice, included.map(t => t.sellingPrice));
+    for (const test of included) {
+      // sellingPrice is the test's regular price, so older app versions show true prices.
+      // The package share is kept only in the snapshot below.
+      resolvedTests.push({ id: test.id, testName: test.testName, sellingPrice: test.sellingPrice, basePrice: test.basePrice });
+    }
+    totalAmount = pkg.packagePrice;
+    packageSnapshot = {
+      id: pkg.id,
+      name: pkg.name,
+      description: pkg.description,
+      packagePrice: pkg.packagePrice,
+      regularTotal: included.reduce((sum, t) => sum + t.sellingPrice, 0),
+      tests: included.map((test, i) => ({ id: test.id, testName: test.testName, regularPrice: test.sellingPrice, packageShare: shares[i] })),
+    };
+  }
+
+  for (const tid of pkg ? [] : testIds) {
     const realTest = db.tests.find(t => t.id === tid && t.isActive);
     if (!realTest) {
       return res.status(400).json({ error: `Selected test with ID ${tid} is unavailable.`, code: 'TEST_UNAVAILABLE' });
@@ -204,18 +248,31 @@ const processBooking = async (req: any, res: any) => {
     visitType: visitType || 'home_visit',
     ...homeVisit?.details,
     ...(offer && resolvedTests.some(t => t.discountPercent) && { offerName: offer.name }),
+    ...(packageSnapshot && { package: packageSnapshot }),
     createdAt: new Date().toISOString()
   };
 
   db.bookings.push(newBooking);
   writeDb(db);
 
-  res.status(201).json({ booking: newBooking });
+  // Patients never see the lab's cost price: send the booking without tests[].basePrice
+  res.status(201).json({ booking: withoutBasePrices(newBooking) });
 
   if (homeVisit) {
     sendHomeVisitAlert(newBooking, db.bookings);
   }
 };
+
+// A booking as a patient may see it: the same, minus the lab's cost price on each test
+function withoutBasePrices(booking: any) {
+  return {
+    ...booking,
+    tests: booking.tests.map((t: any) => {
+      const { basePrice, ...rest } = t;
+      return rest;
+    })
+  };
+}
 
 export const getMyBookings = async (req: any, res: any) => {
   const db = await readDbAsync();
@@ -223,17 +280,7 @@ export const getMyBookings = async (req: any, res: any) => {
   const patientBookings = db.bookings.filter(b => b.patientId === req.user.id);
   
   // Security review: strip out basePrices if patient is requesting
-  const sanitizedBookings = patientBookings.map(b => {
-    return {
-      ...b,
-      tests: b.tests.map(t => {
-        const { basePrice, ...rest } = t;
-        return rest;
-      })
-    };
-  });
-
-  res.json({ bookings: sanitizedBookings });
+  res.json({ bookings: patientBookings.map(withoutBasePrices) });
 };
 
 export const getSlotsAvailability = async (req: any, res: any) => {

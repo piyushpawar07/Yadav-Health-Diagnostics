@@ -48,3 +48,20 @@ export async function renderWithData(ui, entries = []) {
   const view = await render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
   return { queryClient, ...view };
 }
+
+// A running health package as GET /api/tests sends it (made-up)
+export const PACKAGE = {
+  id: 'pkg_000000000001',
+  name: 'Full Body Checkup',
+  description: 'Blood count and cholesterol',
+  packagePrice: 599,
+  regularTotal: 719,
+  savings: 120,
+  startsAt: '2026-11-01T00:00:00.000Z',
+  endsAt: '2099-12-31T00:00:00.000Z',
+  posterUrl: null,
+  tests: [
+    { id: 't_cbc', testName: 'Complete Blood Count (CBC)', regularPrice: 299, sampleType: 'Whole Blood', reportTime: '12 Hours' },
+    { id: 't_lipid', testName: 'Lipid Profile (Cholesterol Panel)', regularPrice: 420, sampleType: 'Serum', reportTime: '12 Hours' },
+  ],
+};

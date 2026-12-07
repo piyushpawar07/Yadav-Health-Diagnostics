@@ -110,6 +110,48 @@ export function BookingDetailsScreen({ route, navigation }) {
         <InfoRow icon={isHome ? House : Building2} label={t('common.visit')} value={VISIT_TYPE_LABELS[booking.visitType]} />
       </Card>
 
+      {booking.package ? (
+        // A package booking: one package price for all its tests, from the snapshot saved when it was booked
+        <Card>
+          <AppText variant="overline" color="warningText">
+            {t('packages.badge')}
+          </AppText>
+          <AppText variant="subheading">{booking.package.name}</AppText>
+          {booking.package.tests.map(test => (
+            <AppText key={test.id} variant="body" color="textStrong">
+              • {test.testName}
+            </AppText>
+          ))}
+          {booking.package.regularTotal > booking.totalAmount ? (
+            <>
+              <View style={styles.testRow}>
+                <AppText variant="body" color="textSecondary" style={styles.flex}>
+                  {t('packages.regularTotal')}
+                </AppText>
+                <AppText style={[styles.money, styles.strike]} color="textMuted">
+                  {formatRupees(booking.package.regularTotal)}
+                </AppText>
+              </View>
+              <View style={styles.testRow}>
+                <AppText variant="body" color="warningText" style={styles.flex}>
+                  {t('packages.savingsLine')}
+                </AppText>
+                <AppText style={styles.money} color="warningText">
+                  -{formatRupees(booking.package.regularTotal - booking.totalAmount)}
+                </AppText>
+              </View>
+            </>
+          ) : null}
+          <View style={styles.testRow}>
+            <AppText variant="bodyStrong" style={styles.flex}>
+              {t('bookings.invoice')}
+            </AppText>
+            <AppText style={[styles.money, styles.total]} color="accent">
+              {formatRupees(booking.totalAmount)}
+            </AppText>
+          </View>
+        </Card>
+      ) : (
       <Card>
         <AppText variant="subheading">{t('common.tests')}</AppText>
         {booking.tests.map(test => (
@@ -148,6 +190,7 @@ export function BookingDetailsScreen({ route, navigation }) {
           </AppText>
         </View>
       </Card>
+      )}
 
       {isHome ? (
         <Card style={styles.rows}>

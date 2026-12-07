@@ -97,10 +97,29 @@ export const activeOfferSchema = z.object({
   posterUrl: z.string().nullable().default(null),
 });
 
-// Reply from /tests
+// A running health package: a set of tests at one fixed price, booked on its own (never through the cart).
+// Every number is the server's. regularTotal is the tests' regular price before any festival discount, and
+// savings are measured against it, so the app never claims a package beats buying the tests during an offer.
+export const packageSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().default(''),
+  packagePrice: money,
+  regularTotal: money,
+  savings: money,
+  startsAt: z.string(),
+  endsAt: z.string(),
+  posterUrl: z.string().nullable().default(null),
+  tests: z
+    .array(z.object({ id: z.string(), testName: z.string(), regularPrice: money, sampleType: z.string().default(''), reportTime: z.string().default('') }))
+    .min(1),
+});
+
+// Reply from /tests. A server without packages sends none; a damaged package is skipped.
 export const catalogReplySchema = z.object({
   tests: listOf(testSchema),
   activeOffer: activeOfferSchema.nullable().catch(null).default(null),
+  packages: listOf(packageSchema).catch([]),
 });
 
 // Reply from /slots/availability
@@ -124,6 +143,17 @@ const bookingTestSchema = z.object({
   discountPercent: z.number().optional(),
 });
 
+// What a package booking saved when it was made. Later package changes never alter it.
+// packageShare is each test's part of the package price (they add up to totalAmount).
+export const bookingPackageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().default(''),
+  packagePrice: money,
+  regularTotal: money,
+  tests: z.array(z.object({ id: z.string(), testName: z.string(), regularPrice: money, packageShare: money })),
+});
+
 export const visitLocationSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
@@ -137,6 +167,8 @@ export const bookingSchema = z.object({
   tests: z.array(bookingTestSchema),
   totalAmount: money,
   offerName: z.string().optional(),
+  // Only on package bookings. A damaged snapshot is dropped rather than hiding the booking.
+  package: bookingPackageSchema.optional().catch(undefined),
   appointmentDate: z.string(),
   appointmentTime: z.string(),
   status: z.enum(BOOKING_STATUSES),
@@ -186,6 +218,21 @@ export const adminLabSchema = labInfoSchema.extend({
 export const adminOfferSchema = z.object({
   name: z.string(), generalDiscountPercent: z.number(), testDiscounts: z.record(z.string(), z.number()),
   startsAt: z.string(), endsAt: z.string(), posterUpdatedAt: z.string().nullable(),
+});
+// A package as GET /api/admin/packages returns it: the stored package plus its live status, totals,
+// problems that hide it from patients, and the festival comparison (admin only)
+export const adminPackageSchema = z.object({
+  id: z.string(), name: z.string(), description: z.string().default(''), testIds: z.array(z.string()),
+  packagePrice: money, startsAt: z.string(), endsAt: z.string(), isActive: z.boolean(),
+  posterUpdatedAt: z.string().nullable().default(null), createdAt: z.string().optional(), updatedAt: z.string().optional(),
+  status: z.enum(['off', 'scheduled', 'running', 'expired', 'needs_attention']),
+  regularTotal: money, savings: money,
+  tests: z.array(z.union([
+    z.object({ id: z.string(), missing: z.literal(true) }),
+    z.object({ id: z.string(), testName: z.string(), sellingPrice: money, basePrice: money, isActive: z.boolean() }),
+  ])),
+  issues: z.array(z.object({ code: z.enum(['TEST_MISSING', 'TEST_INACTIVE', 'PRICE_NOT_LOWER']), testId: z.string().optional(), testName: z.string().optional(), packagePrice: money.optional(), regularTotal: money.optional() })),
+  festivalWarning: z.object({ offerName: z.string(), festivalTotal: money }).nullable(),
 });
 const analyticsPeriod = z.object({ period: z.string(), revenue: money, cost: money, profit: money, missingCosts: z.number() });
 export const adminAnalyticsSchema = z.object({
