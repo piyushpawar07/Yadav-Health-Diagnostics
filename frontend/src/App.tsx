@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import GoogleAuthPanel, { googleSignOutHint } from './components/GoogleAuthPanel';
 import { apiErrorMessage } from './lib/apiError';
+import { OTHER_SPECIMEN, TEST_SPECIMENS, catalogFields, categoryKey, categoryText, hasSpecimen, matchesCatalogSearch, specimenText } from './lib/testCatalog';
 import { calendarDayParts, formatDate, monthShortNames } from './lib/dates';
 
 const parseTimeToMinutes = (timeStr: string): number => {
@@ -183,6 +184,9 @@ export default function App() {
 
   // Search filter
   const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState(''); // a category id, or an older free-text category
+  const [specimenFilter, setSpecimenFilter] = useState('');
+  const [adminCategoryFilter, setAdminCategoryFilter] = useState('');
   const [reportSearch, setReportSearch] = useState('');
   
   // Interactive Health Recommendation Hub state
@@ -858,11 +862,23 @@ export default function App() {
     }
   };
 
-  // Test filter
+  // Category and specimen filter choices come from the tests on show, so no filter leads to an empty list
+  // [key, label] once per category. No `new Map` here: this file imports the lucide `Map` icon, which hides the built-in.
+  const categoryOptions = (list: BloodTest[]) => list
+    .map(test => [categoryKey(test), categoryText(test, t)] as [string, string])
+    .filter(([key], index, all) => key && all.findIndex(([other]) => other === key) === index)
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const specimenOptions = TEST_SPECIMENS
+    .filter(s => s.id !== OTHER_SPECIMEN && tests.some(test => catalogFields(test).specimenTypes.includes(s.id)))
+    .map(s => [s.id, t(`catalog.specimens.${s.id}`)] as const);
+
+  // Test filter: name, category or specimen, plus the category and specimen filters
   const filteredTests = tests.filter(test =>
-    test.testName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    test.category.toLowerCase().includes(searchQuery.toLowerCase())
+    matchesCatalogSearch(test, searchQuery, t) &&
+    (!categoryFilter || categoryKey(test) === categoryFilter) &&
+    (!specimenFilter || hasSpecimen(test, specimenFilter))
   );
+  const adminCatalogTests = tests.filter(test => !adminCategoryFilter || categoryKey(test) === adminCategoryFilter);
 
   // Packages match by their name, description or any included test
   const query = searchQuery.trim().toLowerCase();
@@ -1622,6 +1638,28 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Category and specimen filters */}
+              <div className="flex flex-col sm:flex-row gap-3 -mt-4">
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  aria-label={t('search.categoryFilter')}
+                  className="w-full sm:w-60 bg-slate-900 border border-slate-800 focus:border-emerald-500/50 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
+                >
+                  <option value="">{t('search.allCategories')}</option>
+                  {categoryOptions(tests).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+                <select
+                  value={specimenFilter}
+                  onChange={(e) => setSpecimenFilter(e.target.value)}
+                  aria-label={t('search.specimenFilter')}
+                  className="w-full sm:w-60 bg-slate-900 border border-slate-800 focus:border-emerald-500/50 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
+                >
+                  <option value="">{t('search.allSpecimens')}</option>
+                  {specimenOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </div>
+
               {/* Health packages, above the individual tests */}
               {filteredPackages.length > 0 && (
                 <section aria-label={t('packages.sectionTitle')} className="space-y-4">
@@ -1739,7 +1777,7 @@ export default function App() {
                     {cart.map((item) => (
                       <div key={item.id} className="flex justify-between items-center bg-slate-900 border border-slate-850 p-4 rounded-xl text-slate-100 gap-4">
                         <div className="space-y-1">
-                          <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider inline-block">{item.category}</span>
+                          <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider inline-block">{categoryText(item, t)}</span>
                           <h4 className="font-bold text-sm text-slate-200">{item.testName}</h4>
                           <PriceTag pricing={getCurrentTest(item).pricing} price={item.sellingPrice} size="sm" />
                         </div>
@@ -3623,18 +3661,29 @@ export default function App() {
                       <div className="bg-slate-900 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl w-full">
                         <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-850 flex items-center justify-between">
                           <h3 className="font-bold text-slate-200 text-sm">{t('admin.catalogTitle')}</h3>
-                          <span className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider">{t('admin.catalogHint')}</span>
+                          <div className="flex items-center gap-3">
+                            <select
+                              value={adminCategoryFilter}
+                              onChange={(e) => setAdminCategoryFilter(e.target.value)}
+                              aria-label={t('search.categoryFilter')}
+                              className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+                            >
+                              <option value="">{t('search.allCategories')}</option>
+                              {categoryOptions(tests).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                            <span className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider">{t('admin.catalogHint')}</span>
+                          </div>
                         </div>
 
                         <div className="overflow-x-auto scrollbar-thin scrollbar-track-slate-950 scrollbar-thumb-slate-800">
                           <div className="divide-y divide-slate-850 overflow-y-auto max-h-[600px] min-w-[700px]">
-                             {tests.map((test) => (
+                             {adminCatalogTests.map((test) => (
                                <div key={test.id} className="p-4 flex items-center justify-between gap-6 hover:bg-slate-850/20 transition-all text-xs">
                                  <div className="space-y-1 flex-1">
                                    <h4 className="font-extrabold text-slate-200 text-sm">{test.testName}</h4>
                                    <p className="text-[10px] text-slate-500 flex flex-wrap gap-1.5 items-center leading-relaxed">
-                                     <span className="inline-block px-1.5 py-0.5 rounded bg-slate-950 font-black uppercase text-[9px] tracking-wider text-emerald-400 border border-slate-850">{test.category}</span>
-                                     <span>{t('admin.specimen')}<strong className="text-slate-400">{test.sampleType}</strong></span>
+                                     <span className="inline-block px-1.5 py-0.5 rounded bg-slate-950 font-black uppercase text-[9px] tracking-wider text-emerald-400 border border-slate-850">{categoryText(test, t)}</span>
+                                     <span>{t('admin.specimen')}<strong className="text-slate-400">{specimenText(test, t)}</strong></span>
                                      <span>•</span>
                                      <span>{t('admin.tat')}<strong className="text-slate-400">{test.reportTime}</strong></span>
                                    </p>
@@ -4132,7 +4181,7 @@ export default function App() {
               
               <div className="space-y-4">
                 <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full font-mono uppercase">
-                  {activeTest.category}
+                  {categoryText(activeTest, t)}
                 </span>
                 <h3 className="text-xl font-bold text-slate-100 pr-14">{activeTest.testName}</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">{activeTest.description}</p>
@@ -4141,7 +4190,7 @@ export default function App() {
               <div className="p-4 bg-slate-950 rounded-2xl border border-slate-850/80 text-sm text-slate-300 space-y-3">
                 <div className="flex justify-between gap-4">
                   <span className="text-slate-500 font-medium">{t('testDetails.specimen')}</span>
-                  <span className="font-semibold text-slate-200">{activeTest.sampleType}</span>
+                  <span className="font-semibold text-slate-200 text-right">{specimenText(activeTest, t)}</span>
                 </div>
                 <div className="flex justify-between gap-4">
                   <span className="text-slate-500 font-medium">{t('testDetails.tat')}</span>

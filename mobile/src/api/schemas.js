@@ -79,6 +79,10 @@ export const testSchema = z
     description: z.string().default(''),
     preparationInstructions: z.string().default(''),
     sampleType: z.string().default(''),
+    // Added by the server for filters and translations. Older servers send none.
+    categoryId: z.string().nullable().catch(null).default(null),
+    specimenTypes: z.array(z.string()).catch([]).default([]),
+    sampleTypeOther: z.string().catch('').default(''),
     reportTime: z.string().default(''),
     sellingPrice: money,
     pricing: pricingSchema.optional(),
@@ -206,6 +210,20 @@ export const adminTestSchema = z.object({
   id: z.string(), testName: z.string(), category: z.string(), description: z.string(),
   preparationInstructions: z.string(), sampleType: z.string(), reportTime: z.string(),
   basePrice: money, sellingPrice: money, isActive: z.boolean(), pricing: pricingSchema.optional(),
+  categoryId: z.string().nullable().catch(null).default(null),
+  specimenTypes: z.array(z.string()).catch([]).default([]),
+  sampleTypeOther: z.string().catch('').default(''),
+  specimenException: z.boolean().catch(false).default(false),
+});
+// The category and specimen lists for the test form, sent with GET /api/admin/tests. The only copy is the
+// server's (frontend/src/lib/testCatalog.ts); the app keeps none, so both clients always offer the same choices.
+const catalogOptionSchema = z.object({ id: z.string().min(1), label: z.string().min(1) });
+export const catalogOptionsSchema = z.object({
+  categories: z.array(catalogOptionSchema).min(1),
+  specimens: z.array(catalogOptionSchema).min(1),
+  categorySpecimens: z.record(z.string(), z.array(z.string())),
+  otherSpecimenId: z.string(),
+  maxOtherLength: z.number().int().positive(),
 });
 export const adminBookingSchema = bookingSchema.extend({
   patientName: z.string(), patientEmail: z.string(),

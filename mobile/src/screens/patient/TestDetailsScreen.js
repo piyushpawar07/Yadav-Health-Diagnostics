@@ -13,6 +13,7 @@ import { InfoRow } from '../../components/ui/InfoRow';
 import { Screen } from '../../components/ui/Screen';
 import { colors, spacing } from '../../theme';
 import { useTranslation } from '../../i18n';
+import { categoryText, specimenText } from '../../catalog/catalogText';
 
 // The website's test details window: what the test is, the sample, when the report comes, how to
 // prepare, and the server's price. The test is read from the catalogue the app already has.
@@ -50,7 +51,7 @@ export function TestDetailsScreen({ route, navigation }) {
   return (
     <Screen scroll>
       <Card>
-        {test.category ? <Badge label={test.category} /> : null}
+        {test.category ? <Badge label={categoryText(test)} /> : null}
         <AppText variant="title">{test.testName}</AppText>
         {test.description ? (
           <AppText variant="body" color="textSecondary">
@@ -60,7 +61,7 @@ export function TestDetailsScreen({ route, navigation }) {
       </Card>
 
       <Card style={styles.rows}>
-        <InfoRow icon={Droplet} label={t('tests.specimenSource')} value={test.sampleType || t('common.notSpecified')} />
+        <InfoRow icon={Droplet} label={t('tests.specimenSource')} value={specimenText(test) || t('common.notSpecified')} />
         <InfoRow icon={Clock} label={t('tests.tat')} value={test.reportTime || t('common.notSpecified')} />
         <InfoRow icon={ListChecks} label={t('tests.prep')} value={test.preparationInstructions || t('tests.prepNone')} />
       </Card>

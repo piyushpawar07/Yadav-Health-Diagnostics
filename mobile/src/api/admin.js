@@ -5,10 +5,11 @@ import { useAuth } from '../auth/AuthProvider';
 import { apiClient } from './client';
 import { endpoints } from './endpoints';
 import { parseReply } from './parseReply';
-import { adminAnalyticsSchema, adminBookingSchema, adminLabSchema, adminOfferSchema, adminPackageSchema, adminTestSchema, reportSchema, userSchema } from './schemas';
+import { adminAnalyticsSchema, adminBookingSchema, adminLabSchema, adminOfferSchema, adminPackageSchema, adminTestSchema, catalogOptionsSchema, reportSchema, userSchema } from './schemas';
 
 const replies = {
-  tests: z.object({ tests: z.array(adminTestSchema) }),
+  // An older server sends no catalogOptions; the test form then falls back to typed text
+  tests: z.object({ tests: z.array(adminTestSchema), catalogOptions: catalogOptionsSchema.nullable().catch(null).default(null) }),
   bookings: z.object({ bookings: z.array(adminBookingSchema) }),
   patients: z.object({ patients: z.array(userSchema) }),
   reports: z.object({ reports: z.array(reportSchema) }),

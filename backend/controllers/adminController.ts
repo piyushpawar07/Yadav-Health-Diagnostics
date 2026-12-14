@@ -3,6 +3,7 @@ import { getActiveOffer, withPricing } from '../services/offerService';
 import { readDbAsync, writeDb, findReportsWithFiles } from '../models/db';
 import { BloodTest, BookingStatus, PatientReport, User } from '../../frontend/src/types';
 import { toPublicUser } from '../utils/publicUser';
+import { catalogOptions, withCatalogFields } from '../../frontend/src/lib/testCatalog';
 import { checkReportFile, cleanReportFileName } from '../utils/reportFile';
 
 const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'sample_collected', 'report_uploaded', 'completed', 'cancelled'];
@@ -26,6 +27,9 @@ export const createAdminTest = async (req: any, res: any) => {
     basePrice: Number(basePrice),
     sellingPrice: Number(sellingPrice),
     sampleType,
+    specimenTypes: input.specimenTypes,
+    sampleTypeOther: input.sampleTypeOther,
+    specimenException: input.specimenException ?? false,
     reportTime,
     isActive: input.isActive ?? true,
     createdAt: new Date().toISOString()
@@ -33,7 +37,7 @@ export const createAdminTest = async (req: any, res: any) => {
 
   db.tests.push(newTest);
   writeDb(db);
-  res.status(201).json({ test: newTest });
+  res.status(201).json({ test: withCatalogFields(newTest) });
 };
 
 export const updateAdminTest = async (req: any, res: any) => {
@@ -47,7 +51,7 @@ export const updateAdminTest = async (req: any, res: any) => {
   const current = db.tests[index];
   // Prices shown to patients are calculated by the offer service and must never be stored
   let changes: any;
-  try { changes = testInput(req.body, true); } catch (error: any) { return res.status(400).json({ error: error.message }); }
+  try { changes = testInput(req.body, current); } catch (error: any) { return res.status(400).json({ error: error.message }); }
   const updatedValue: BloodTest = {
     ...current,
     ...changes,
@@ -58,7 +62,7 @@ export const updateAdminTest = async (req: any, res: any) => {
 
   db.tests[index] = updatedValue;
   writeDb(db);
-  res.json({ test: updatedValue });
+  res.json({ test: withCatalogFields(updatedValue) });
 };
 
 export const deleteAdminTest = async (req: any, res: any) => {
@@ -167,7 +171,9 @@ export const updateAdminLabInfo = async (req: any, res: any) => {
 
 export const getAdminTests = async (req: any, res: any) => {
   const db = await readDbAsync();
-  res.json({ tests: db.tests.map(t => withPricing(t, getActiveOffer(db))) });
+  // catalogOptions is the category and specimen list for the Android app's test form (this file's only copy
+  // is frontend/src/lib/testCatalog.ts). A new field, so older app versions ignore it.
+  res.json({ tests: db.tests.map(t => withCatalogFields(withPricing(t, getActiveOffer(db)))), catalogOptions: catalogOptions() });
 };
 
 export const getAdminAnalytics = async (req: any, res: any) => {

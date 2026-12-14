@@ -1,6 +1,8 @@
-// Searching, filtering and sorting the test catalogue. Search matches the test name or category, the same
-// as the website. Sorting uses the server's final prices; it never changes them.
+// Searching, filtering and sorting the test catalogue. Search matches the test name, category or specimen,
+// in English and in the reader's language, the same as the website. Sorting uses the server's final prices;
+// it never changes them.
 import { translate } from '../i18n';
+import { categoryKey, categoryText, specimenText } from './catalogText';
 
 const sortOption = (value, key) => ({ value, get label() { return translate(key); } });
 
@@ -13,15 +15,24 @@ export const SORT_OPTIONS = [
 
 export function matchesQuery(test, query) {
   const needle = String(query ?? '').trim().toLowerCase();
-  return !needle || test.testName.toLowerCase().includes(needle) || test.category.toLowerCase().includes(needle);
+  if (!needle) return true;
+  return [test.testName, test.category, test.sampleType, categoryText(test), specimenText(test)]
+    .some(text => String(text ?? '').toLowerCase().includes(needle));
 }
 
+// Each category once, as { key, label }. Older spellings of a listed category (e.g. "Haematology") share its key.
 export function getCategories(tests) {
-  return [...new Set(tests.map(test => test.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const byKey = new Map();
+  for (const test of tests) {
+    const key = categoryKey(test);
+    if (key && !byKey.has(key)) byKey.set(key, categoryText(test).trim());
+  }
+  return [...byKey].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
+// category is a key from getCategories
 export function filterTests(tests, { query = '', category = null } = {}) {
-  return tests.filter(test => (!category || test.category.trim() === category) && matchesQuery(test, query));
+  return tests.filter(test => (!category || categoryKey(test) === category) && matchesQuery(test, query));
 }
 
 const COMPARE = {

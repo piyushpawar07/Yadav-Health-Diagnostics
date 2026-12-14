@@ -33,7 +33,7 @@ try {
   await request('post', '/api/auth/login', null, { email: accounts[1].email, password: passwords.patient_check, portal: 'admin' }, 403);
   await request('get', '/api/admin/bookings', null, undefined, 401);
   await request('get', '/api/admin/bookings', 'invalid', undefined, 403);
-  const spec = { testName: 'Integration assay', category: 'Integration category', description: 'Real API integration check', preparationInstructions: 'None', basePrice: 70, sellingPrice: 200, sampleType: 'Blood', reportTime: '24 hours', isActive: true };
+  const spec = { testName: 'Integration assay', category: 'Biochemistry', description: 'Real API integration check', preparationInstructions: 'None', basePrice: 70, sellingPrice: 200, sampleType: 'Blood', reportTime: '24 hours', isActive: true };
   const { test } = await request('post', '/api/admin/tests', admin, spec, 201); schemas.adminTestSchema.parse(test);
   const t = test.id;
   for (const bad of [-1, 'NaN', '', {}, null]) await request('put', `/api/admin/tests/${t}`, admin, { sellingPrice: bad }, 400);

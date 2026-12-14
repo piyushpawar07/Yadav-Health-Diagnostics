@@ -66,6 +66,11 @@ const BloodTestSchema = new mongoose.Schema({
   basePrice: { type: Number, required: true },
   sellingPrice: { type: Number, required: true },
   sampleType: { type: String, required: true },
+  // Specimen identifiers from frontend/src/lib/testCatalog.ts. Optional: tests saved before them have
+  // only sampleType, and the API reads the types from it. No default, so older documents stay unchanged.
+  specimenTypes: { type: [String], default: undefined },
+  sampleTypeOther: { type: String },
+  specimenException: { type: Boolean },
   reportTime: { type: String, required: true },
   isActive: { type: Boolean, required: true },
   createdAt: { type: String, required: true },

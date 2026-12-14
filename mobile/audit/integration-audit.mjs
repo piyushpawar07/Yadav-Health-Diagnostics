@@ -28,7 +28,7 @@ try {
   server = startServer({ dataDir: dir, port, jwtSecret: randomSecret() }); await waitUntilUp(port);
   const tokens = {};
   for (const a of accounts) { const login = await call('POST', '/api/auth/login', null, { email: a.email, password: passwords[a.id], portal: a.role }); assert.equal(login.status, 200); tokens[a.id] = login.data.token; }
-  const created = await call('POST', '/api/admin/tests', tokens.a, { testName: 'Cross-client assay', category: 'Audit', description: 'Audit specimen', preparationInstructions: 'None', basePrice: 100, sellingPrice: 400, sampleType: 'Blood', reportTime: '24h' });
+  const created = await call('POST', '/api/admin/tests', tokens.a, { testName: 'Cross-client assay', category: 'Other', description: 'Audit specimen', preparationInstructions: 'None', basePrice: 100, sellingPrice: 400, sampleType: 'Blood', reportTime: '24h' });
   assert.equal(created.status, 201); const id = created.data.test.id;
   const mobile = schemas.catalogReplySchema.parse((await call('GET', '/api/tests', tokens.p)).data);
   assert(mobile.tests.some(t => t.id === id)); add('S1–S2 Website-compatible create → mobile catalogue API', 'PASS', 'Real POST then fresh patient GET parsed by the mobile Zod schema. No website/mobile UI was driven.');

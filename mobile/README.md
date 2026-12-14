@@ -105,7 +105,12 @@ npm run lint                # code style and common mistakes
 npx expo-doctor             # Expo project health
 npm run check:bundle        # builds the production JavaScript bundle (to dist/)
 npm run check-patient-api   # patient flows and security rules against the real backend code (see below)
+npm run check-test-catalog  # test categories and specimen types: names, rules and the real backend (port 3996)
 ```
+
+Test categories and sample specimen types have one list, `../frontend/src/lib/testCatalog.ts`. The website
+imports it, and the app receives it with `GET /api/admin/tests` (`catalogOptions`), so the app keeps no copy.
+Only the names are translated in `src/i18n/locales`; `check-test-catalog` checks that the English names match.
 
 `npm run check-patient-api` starts its own throwaway backend on port 3998 (never MongoDB, email or
 Telegram), then checks with the app's own modules: no base prices reach patients, festival prices and

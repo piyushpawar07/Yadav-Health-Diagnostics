@@ -20,7 +20,23 @@ describe('search and filters', () => {
   });
 
   it('lists each category once, in order', () => {
-    expect(getCategories(TESTS)).toEqual(['Biochemistry', 'Diabetes Care', 'Haematology', 'Hormone & Endocrine', 'Vitamins']);
+    expect(getCategories(TESTS).map(c => c.label)).toEqual(['Biochemistry', 'Diabetes Care', 'Haematology', 'Hormone & Endocrine', 'Vitamins']);
+  });
+
+  it('groups older spellings with the listed category and filters by its key', () => {
+    const listed = [
+      { ...test('a', 'A', 'Haematology', 1), categoryId: 'hematology' },
+      { ...test('b', 'B', 'Hematology', 1), categoryId: 'hematology' },
+      { ...test('c', 'C', 'Vitamins', 1), categoryId: null },
+    ];
+    expect(getCategories(listed)).toEqual([{ key: 'hematology', label: 'Haematology' }, { key: 'Vitamins', label: 'Vitamins' }]);
+    expect(filterTests(listed, { category: 'hematology' }).map(t => t.id)).toEqual(['a', 'b']);
+  });
+
+  it('matches the specimen type too', () => {
+    const urine = { ...test('u', 'Routine check', 'Clinical Pathology', 1), categoryId: 'clinical_pathology', sampleType: 'Urine', specimenTypes: ['urine'] };
+    expect(matchesQuery(urine, 'urine')).toBe(true);
+    expect(matchesQuery(urine, 'serum')).toBe(false);
   });
 
   it('combines a category with a search', () => {

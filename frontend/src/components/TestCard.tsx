@@ -3,6 +3,7 @@ import { FlaskConical, Clock, Heart, ShoppingCart, Check } from 'lucide-react';
 import { BloodTest } from '../types';
 import PriceTag from './PriceTag';
 import { useTranslation } from 'react-i18next';
+import { categoryText, specimenText } from '../lib/testCatalog';
 
 interface TestCardProps {
   key?: React.Key;
@@ -19,7 +20,7 @@ export default function TestCard({ test, onAddToCart, isAddedToCart, onViewDetai
       <div>
         <div className="flex justify-between items-start gap-2 mb-3">
           <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full text-[10px] font-bold uppercase tracking-wider">
-            {test.category}
+            {categoryText(test, t)}
           </span>
           <span className="text-slate-500 text-xs font-mono flex items-center gap-1.5 bg-slate-950/30 px-2 py-0.5 rounded-md border border-slate-900">
             <Clock className="h-3 w-3 text-slate-400" /> {test.reportTime}
@@ -38,7 +39,7 @@ export default function TestCard({ test, onAddToCart, isAddedToCart, onViewDetai
           <div className="flex items-center gap-2 text-[11px] text-slate-400">
             <span className="font-semibold text-slate-500">{t('testCard.specimen')}</span>
             <span className="bg-slate-950/40 text-slate-300 px-2 py-0.5 rounded border border-slate-900/60 font-mono">
-              {test.sampleType}
+              {specimenText(test, t)}
             </span>
           </div>
           {test.preparationInstructions && (

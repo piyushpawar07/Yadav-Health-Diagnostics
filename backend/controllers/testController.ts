@@ -2,6 +2,7 @@ import { readDbAsync } from '../models/db';
 import { isAdminRequest } from '../middlewares/authMiddleware';
 import { getActiveOffer, withPricing, toActiveOfferSummary } from '../services/offerService';
 import { getBookablePackages, toPublicPackage } from '../services/packageService';
+import { withCatalogFields } from '../../frontend/src/lib/testCatalog';
 
 export const getTests = async (req: any, res: any) => {
   const db = await readDbAsync();
@@ -14,9 +15,10 @@ export const getTests = async (req: any, res: any) => {
   
   const offer = getActiveOffer(db);
   const mappedTests = activeTests.map(t => {
-    if (isAdmin) return withPricing(t, offer); // Admins get basePrice
+    // categoryId and specimenTypes are added for filters and translations (read from sampleType for older tests)
+    if (isAdmin) return withCatalogFields(withPricing(t, offer)); // Admins get basePrice
     const { basePrice, ...rest } = t; // Patients get rest without basePrice
-    return withPricing(rest as typeof t, offer);
+    return withCatalogFields(withPricing(rest as typeof t, offer));
   });
 
   // Running health packages, shown above the individual tests. Added as a new field, so older app
@@ -38,9 +40,9 @@ export const getTestById = async (req: any, res: any) => {
 
   const offer = getActiveOffer(db);
   if (isAdmin) {
-    res.json({ test: withPricing(test, offer) });
+    res.json({ test: withCatalogFields(withPricing(test, offer)) });
   } else {
     const { basePrice, ...restWithoutBase } = test;
-    res.json({ test: withPricing(restWithoutBase as typeof test, offer) });
+    res.json({ test: withCatalogFields(withPricing(restWithoutBase as typeof test, offer)) });
   }
 };

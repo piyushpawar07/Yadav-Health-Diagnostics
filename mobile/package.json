@@ -19,7 +19,8 @@
     "check-packages-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-packages-api.mjs",
     "check-package-booking-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-booking-api.mjs",
     "check-package-posters-api": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-posters-api.mjs",
-    "check-package-rules": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-rules.mjs"
+    "check-package-rules": "node --import ../node_modules/tsx/dist/loader.mjs scripts/check-package-rules.mjs",
+    "check-test-catalog": "node --require ./scripts/lib/nodeAppStubs.cjs --import ../node_modules/tsx/dist/loader.mjs scripts/check-test-catalog.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",

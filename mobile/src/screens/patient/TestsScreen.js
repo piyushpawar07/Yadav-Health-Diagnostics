@@ -102,7 +102,7 @@ export function TestsScreen({ navigation, route }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip label={t('tests.all')} selected={!category} onPress={() => setCategory(null)} />
           {categories.map(item => (
-            <Chip key={item} label={item} selected={category === item} onPress={() => setCategory(category === item ? null : item)} />
+            <Chip key={item.key} label={item.label} selected={category === item.key} onPress={() => setCategory(category === item.key ? null : item.key)} />
           ))}
         </ScrollView>
       ) : null}

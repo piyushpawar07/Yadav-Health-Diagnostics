@@ -22,7 +22,11 @@ export interface BloodTest {
   preparationInstructions: string;
   basePrice: number;       // Visible only to Admin
   sellingPrice: number;    // Visible to Patients and Admins
-  sampleType: string;      // e.g., Blood, Blood Serum
+  sampleType: string;      // Readable text, e.g. "Serum / Plasma". Written from specimenTypes for new tests
+  specimenTypes?: string[];      // Specimen identifiers from lib/testCatalog.ts, e.g. ['serum', 'plasma']
+  sampleTypeOther?: string;      // The admin's words when 'other' (Other (Specify)) is chosen
+  specimenException?: boolean;   // Accepts specimens outside its category's defaults
+  categoryId?: string | null;    // Added by the API: the category's identifier, null for an older free-text category
   reportTime: string;      // e.g., "24 Hours", "12 Hours"
   isActive: boolean;
   createdAt: string;

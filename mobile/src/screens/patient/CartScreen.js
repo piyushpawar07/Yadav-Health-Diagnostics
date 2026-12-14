@@ -14,6 +14,7 @@ import { InlineAlert } from '../../components/ui/InlineAlert';
 import { Screen } from '../../components/ui/Screen';
 import { colors, MIN_TOUCH_SIZE, spacing } from '../../theme';
 import { useTranslation } from '../../i18n';
+import { categoryText } from '../../catalog/catalogText';
 
 function RemoveButton({ name, onPress }) {
   const { t } = useTranslation();
@@ -63,7 +64,7 @@ export function CartScreen({ navigation }) {
           test ? (
             <View key={id} style={styles.item}>
               <View style={styles.itemTexts}>
-                {test.category ? <Badge label={test.category} /> : null}
+                {test.category ? <Badge label={categoryText(test)} /> : null}
                 <AppText variant="bodyStrong">{test.testName}</AppText>
                 <PriceTag pricing={test.pricing} size="sm" />
               </View>

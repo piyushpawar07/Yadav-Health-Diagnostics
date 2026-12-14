@@ -1,8 +1,15 @@
 import { SLOT_TIMES, MAX_SLOT_CAPACITY } from '../../frontend/src/lib/slots';
+import {
+  TEST_CATEGORIES, TEST_SPECIMENS, OTHER_SPECIMEN, catalogFields, deriveSpecimenTypes, findCategory, findSpecimen,
+  formatSampleType, sortSpecimenIds, specimenProblem,
+} from '../../frontend/src/lib/testCatalog';
+import { BloodTest } from '../../frontend/src/types';
 
-export function testInput(input: any, partial = false) {
+// Checks an admin's test details. `current` is the stored test when editing, so only the fields sent change.
+export function testInput(input: any, current?: BloodTest) {
+  const partial = current !== undefined;
   const value: any = {};
-  for (const key of ['testName', 'category', 'description', 'sampleType', 'reportTime', 'preparationInstructions']) {
+  for (const key of ['testName', 'description', 'reportTime', 'preparationInstructions']) {
     if (partial && input[key] === undefined) continue;
     if (key === 'preparationInstructions' && !input[key]) { value[key] = 'No preparation required.'; continue; }
     if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > 4000) throw new Error(`Please provide a valid ${key}.`);
@@ -16,6 +23,54 @@ export function testInput(input: any, partial = false) {
   if (input.isActive !== undefined) {
     if (typeof input.isActive !== 'boolean') throw new Error('isActive must be true or false.');
     value.isActive = input.isActive;
+  }
+
+  // Category: an identifier, label or older spelling from the list. A free-text category saved before the
+  // list existed (e.g. "Vitamins") is kept as long as the admin leaves it unchanged.
+  if (!partial || input.category !== undefined) {
+    if (typeof input.category !== 'string' || !input.category.trim() || input.category.length > 4000) throw new Error('Please provide a valid category.');
+    const category = findCategory(input.category);
+    if (current && input.category.trim() === current.category.trim()) value.category = current.category; // unchanged: kept exactly
+    else if (category) value.category = category.label;
+    else throw new Error(`Category must be one of: ${TEST_CATEGORIES.map(c => c.label).join(', ')}.`);
+  }
+
+  if (input.specimenException !== undefined) {
+    if (typeof input.specimenException !== 'boolean') throw new Error('specimenException must be true or false.');
+    value.specimenException = input.specimenException;
+  }
+
+  if (input.specimenTypes !== undefined) {
+    // Current clients send specimen identifiers; sampleType is then written by the server
+    if (!Array.isArray(input.specimenTypes) || input.specimenTypes.length > TEST_SPECIMENS.length || !input.specimenTypes.every((id: unknown) => typeof id === 'string')) {
+      throw new Error('specimenTypes must be a list of sample specimen type identifiers.');
+    }
+    const ids = input.specimenTypes.map((id: string) => findSpecimen(id)?.id ?? id);
+    if (input.sampleTypeOther !== undefined && typeof input.sampleTypeOther !== 'string') throw new Error('sampleTypeOther must be text.');
+    const other = ids.includes(OTHER_SPECIMEN) ? String(input.sampleTypeOther ?? '').trim() : '';
+    const problem = specimenProblem({ categoryId: null, specimenTypes: ids, sampleTypeOther: other });
+    if (problem) throw new Error(problem.message);
+    value.specimenTypes = sortSpecimenIds(ids);
+    value.sampleTypeOther = other;
+    value.sampleType = formatSampleType(value.specimenTypes, other);
+  } else if (!partial || input.sampleType !== undefined) {
+    // Older app versions send only free text. It is stored as typed, with the specimen types read from it.
+    if (typeof input.sampleType !== 'string' || !input.sampleType.trim() || input.sampleType.length > 4000) throw new Error('Choose at least one sample specimen type.');
+    const sampleType = input.sampleType.trim();
+    if (!current || sampleType !== current.sampleType) {
+      value.sampleType = sampleType;
+      Object.assign(value, deriveSpecimenTypes(sampleType));
+    }
+  }
+
+  // The category and specimens must suit each other. Checked only when one of them changes, so older tests
+  // can still be switched on or off or repriced without being reclassified first.
+  const after = { ...current, ...value } as BloodTest;
+  const summary = (test: BloodTest) => JSON.stringify([test.category, catalogFields(test).specimenTypes, catalogFields(test).sampleTypeOther, !!test.specimenException]);
+  if (!current || summary(after) !== summary(current)) {
+    const fields = catalogFields(after);
+    const problem = specimenProblem({ categoryId: fields.categoryId, specimenTypes: fields.specimenTypes, sampleTypeOther: fields.sampleTypeOther, specimenException: !!after.specimenException });
+    if (problem) throw new Error(problem.message);
   }
   return value;
 }

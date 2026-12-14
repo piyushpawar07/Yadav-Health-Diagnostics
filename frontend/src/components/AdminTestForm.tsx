@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { BloodTest } from '../types';
-import { AlertCircle, X, Shield, Save } from 'lucide-react';
+import { AlertCircle, X, Shield, Save, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import {
+  TEST_CATEGORIES, OTHER_SPECIMEN, MAX_OTHER_SPECIMEN_LENGTH, catalogFields, findCategory, findSpecimen,
+  formatSampleType, specimenIdsForCategory, specimenProblem, sortSpecimenIds,
+} from '../lib/testCatalog';
+
+// The select's value for a category typed before the category list existed
+const LEGACY_CATEGORY = '__current__';
 
 interface AdminTestFormProps {
   test?: BloodTest;
@@ -12,24 +19,77 @@ interface AdminTestFormProps {
 export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormProps) {
   const { t } = useTranslation();
   const [testName, setTestName] = useState('');
-  const [category, setCategory] = useState('Biochemistry');
+  const [category, setCategory] = useState('biochemistry'); // a category id, or LEGACY_CATEGORY
   const [description, setDescription] = useState('');
   const [preparationInstructions, setPreparationInstructions] = useState('');
   const [basePrice, setBasePrice] = useState(0);
   const [sellingPrice, setSellingPrice] = useState(0);
-  const [sampleType, setSampleType] = useState('serum');
+  const [specimenTypes, setSpecimenTypes] = useState<string[]>(['serum']);
+  const [sampleTypeOther, setSampleTypeOther] = useState('');
+  const [specimenException, setSpecimenException] = useState(false);
+  // When editing, the stored category and specimen text are sent back unchanged unless the admin changes them
+  const [categoryChanged, setCategoryChanged] = useState(false);
+  const [specimensTouched, setSpecimensTouched] = useState(false);
+  const [specimenSearch, setSpecimenSearch] = useState('');
+  const [clearedNotice, setClearedNotice] = useState('');
+  const [specimenError, setSpecimenError] = useState('');
   const [reportTime, setReportTime] = useState('24 Hours');
   const [isActive, setIsActive] = useState(true);
+
+  const categoryId = category === LEGACY_CATEGORY ? null : category;
+  const categoryName = (id: string | null) => (id ? t(`catalog.categories.${id}`) : test?.category ?? '');
+  const specimenName = (id: string) => t(`catalog.specimens.${id}`);
+  const offered = specimenIdsForCategory(categoryId, specimenException);
+  const needle = specimenSearch.trim().toLowerCase();
+  const visibleSpecimens = offered.filter(id => !needle || specimenName(id).toLowerCase().includes(needle) || (findSpecimen(id)?.label ?? '').toLowerCase().includes(needle));
+  const legacySampleText = test && !specimensTouched && formatSampleType(catalogFields(test).specimenTypes, catalogFields(test).sampleTypeOther) !== test.sampleType.trim() ? test.sampleType : '';
+
+  // Keeps only the specimens the new category (or exception setting) offers, and says which were removed
+  const keepOffered = (nextCategoryId: string | null, exception: boolean) => {
+    const allowed = specimenIdsForCategory(nextCategoryId, exception);
+    const removed = specimenTypes.filter(id => !allowed.includes(id));
+    setClearedNotice(removed.length ? t('testForm.specimensCleared', { category: categoryName(nextCategoryId), specimens: removed.map(specimenName).join(', ') }) : '');
+    if (removed.length) {
+      setSpecimenTypes(specimenTypes.filter(id => allowed.includes(id)));
+      setSpecimensTouched(true);
+    }
+  };
+
+  const changeCategory = (value: string) => {
+    setCategory(value);
+    setCategoryChanged(true);
+    setSpecimenError('');
+    keepOffered(value === LEGACY_CATEGORY ? null : value, specimenException);
+  };
+
+  const changeException = (value: boolean) => {
+    setSpecimenException(value);
+    setSpecimenError('');
+    if (!value) keepOffered(categoryId, false);
+  };
+
+  const toggleSpecimen = (id: string) => {
+    setSpecimensTouched(true);
+    setSpecimenError('');
+    setClearedNotice('');
+    setSpecimenTypes(current => sortSpecimenIds(current.includes(id) ? current.filter(x => x !== id) : [...current, id]));
+  };
 
   useEffect(() => {
     if (test) {
       setTestName(test.testName);
-      setCategory(test.category);
+      const known = findCategory(test.category);
+      setCategory(known ? known.id : LEGACY_CATEGORY);
       setDescription(test.description);
       setPreparationInstructions(test.preparationInstructions || '');
       setBasePrice(test.basePrice || 0);
       setSellingPrice(test.sellingPrice || 0);
-      setSampleType(test.sampleType || 'serum');
+      const fields = catalogFields(test);
+      setSpecimenTypes(fields.specimenTypes);
+      setSampleTypeOther(fields.sampleTypeOther);
+      setSpecimenException(!!test.specimenException);
+      setCategoryChanged(false);
+      setSpecimensTouched(false);
       setReportTime(test.reportTime || '24 Hours');
       setIsActive(test.isActive !== undefined ? test.isActive : true);
     }
@@ -45,14 +105,30 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
       alert(t('testForm.priceRequired'));
       return;
     }
+    if (!test || categoryChanged || specimensTouched || specimenException !== !!test.specimenException) {
+      const problem = specimenProblem({ categoryId, specimenTypes, sampleTypeOther, specimenException });
+      if (problem) {
+        setSpecimenError(t(`testForm.specimenErrors.${problem.code}`, {
+          max: MAX_OTHER_SPECIMEN_LENGTH,
+          category: categoryName(categoryId),
+          specimens: (problem.specimens ?? []).map(specimenName).join(', '),
+        }));
+        return;
+      }
+    }
+    const sendSpecimens = !test || specimensTouched;
     onSave({
       testName,
-      category,
+      // An unchanged category is sent exactly as stored, so an older one such as "Haematology" is kept
+      category: test && !categoryChanged ? test.category : findCategory(category)?.label ?? test?.category ?? '',
       description,
       preparationInstructions,
       basePrice,
       sellingPrice,
-      sampleType,
+      // The server writes sampleType from the specimen types. Untouched, the stored text is sent back as it is.
+      sampleType: sendSpecimens ? formatSampleType(specimenTypes, sampleTypeOther) : test!.sampleType,
+      ...(sendSpecimens ? { specimenTypes, sampleTypeOther: specimenTypes.includes(OTHER_SPECIMEN) ? sampleTypeOther.trim() : '' } : {}),
+      specimenException,
       reportTime,
       isActive
     });
@@ -93,38 +169,102 @@ export default function AdminTestForm({ test, onCancel, onSave }: AdminTestFormP
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                {t('testForm.category')}
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
-              >
-                <option value="Biochemistry">Biochemistry</option>
-                <option value="Haematology">Haematology</option>
-                <option value="Immunology">Immunology</option>
-                <option value="Microbiology">Microbiology</option>
-                <option value="Other Diagnostics">Other Diagnostics</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                {t('testForm.sampleType')}
-              </label>
-              <select
-                value={sampleType}
-                onChange={(e) => setSampleType(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
-              >
-                <option value="serum">serum</option>
-                <option value="plasma">plasma</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor="test-category" className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              {t('testForm.category')}
+            </label>
+            <select
+              id="test-category"
+              value={category}
+              onChange={(e) => changeCategory(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
+            >
+              {test && !findCategory(test.category) && (
+                <option value={LEGACY_CATEGORY}>{t('testForm.legacyCategory', { category: test.category })}</option>
+              )}
+              {TEST_CATEGORIES.map(c => (
+                <option key={c.id} value={c.id}>{categoryName(c.id)}</option>
+              ))}
+            </select>
           </div>
+
+          <fieldset className="space-y-2">
+            <legend className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              {t('testForm.sampleType')}
+            </legend>
+            <p className="text-[11px] text-slate-500">{t('testForm.specimenHelp')}</p>
+            {legacySampleText && (
+              <p className="text-[11px] text-amber-300/90">{t('testForm.legacySpecimen', { text: legacySampleText })}</p>
+            )}
+            {offered.length > 8 && (
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+                <input
+                  type="search"
+                  value={specimenSearch}
+                  onChange={(e) => setSpecimenSearch(e.target.value)}
+                  placeholder={t('testForm.specimenSearch')}
+                  aria-label={t('testForm.specimenSearch')}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none placeholder:text-slate-600"
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 max-h-44 overflow-y-auto p-0.5">
+              {visibleSpecimens.map(id => {
+                const selected = specimenTypes.includes(id);
+                return (
+                  <label
+                    key={id}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer select-none transition ${
+                      selected ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleSpecimen(id)}
+                      className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer"
+                    />
+                    {specimenName(id)}
+                  </label>
+                );
+              })}
+              {visibleSpecimens.length === 0 && <p className="text-[11px] text-slate-500">{t('testForm.specimenNone')}</p>}
+            </div>
+            {/* Selected specimens hidden by the search are still listed, so nothing is chosen unseen */}
+            {needle && specimenTypes.some(id => !visibleSpecimens.includes(id)) && (
+              <p className="text-[11px] text-slate-400">{formatSampleType(specimenTypes, sampleTypeOther, specimenName)}</p>
+            )}
+            {specimenTypes.includes(OTHER_SPECIMEN) && (
+              <div>
+                <label htmlFor="test-specimen-other" className="block text-[11px] font-bold text-slate-400 mb-1">{t('testForm.otherSpecimen')}</label>
+                <input
+                  id="test-specimen-other"
+                  type="text"
+                  maxLength={MAX_OTHER_SPECIMEN_LENGTH}
+                  value={sampleTypeOther}
+                  onChange={(e) => { setSampleTypeOther(e.target.value); setSpecimensTouched(true); setSpecimenError(''); }}
+                  placeholder={t('testForm.otherSpecimenPlaceholder')}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2 text-sm text-slate-200 focus:outline-none placeholder:text-slate-600"
+                />
+              </div>
+            )}
+            <label className="flex items-start gap-2 text-[11px] text-slate-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={specimenException}
+                onChange={(e) => changeException(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-emerald-500 cursor-pointer"
+              />
+              {t('testForm.exception')}
+            </label>
+            {clearedNotice && <p className="text-[11px] text-amber-300" role="status">{clearedNotice}</p>}
+            {specimenError && (
+              <p className="flex items-center gap-1.5 text-xs text-rose-400" role="alert">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {specimenError}
+              </p>
+            )}
+          </fieldset>
 
           <div className="grid grid-cols-2 gap-4">
             <div>

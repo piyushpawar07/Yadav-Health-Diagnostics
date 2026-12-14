@@ -128,7 +128,7 @@ try {
   await request('put', '/api/admin/tests/t5', admin, { isActive: true });
   assert.equal((await request('get', '/api/admin/packages', admin)).packages.find(p => p.id === vitals.id).status, 'running');
 
-  const spec = { testName: 'Temporary assay', category: 'Check', description: 'Will be deleted', preparationInstructions: 'None', basePrice: 50, sellingPrice: 150, sampleType: 'Blood', reportTime: '24 hours', isActive: true };
+  const spec = { testName: 'Temporary assay', category: 'Other', description: 'Will be deleted', preparationInstructions: 'None', basePrice: 50, sellingPrice: 150, sampleType: 'Blood', reportTime: '24 hours', isActive: true };
   const temp = (await request('post', '/api/admin/tests', admin, spec, 201)).test;
   const withTemp = (await request('post', '/api/admin/packages', admin, bad({ name: 'With temp', testIds: ['t1', temp.id], packagePrice: 400 }), 201)).package;
   await request('delete', `/api/admin/tests/${temp.id}`, admin);

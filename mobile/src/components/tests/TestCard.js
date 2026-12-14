@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { PriceTag } from './PriceTag';
 import { useTranslation } from '../../i18n';
+import { categoryText, specimenText } from '../../catalog/catalogText';
 
 // One test in the catalogue, with the same details as the website's TestCard. Tapping the card opens
 // the full details; the button adds the test to the cart once.
@@ -22,7 +23,7 @@ export const TestCard = memo(function TestCard({ test, inCart, onOpen, onAdd }) 
         style={({ pressed }) => [styles.body, pressed && styles.pressed]}
       >
         <View style={styles.topRow}>
-          {test.category ? <Badge label={test.category} /> : <View />}
+          {test.category ? <Badge label={categoryText(test)} /> : <View />}
           {test.reportTime ? (
             <View style={styles.tat} accessible accessibilityLabel={t('tests.reportIn', { time: test.reportTime })}>
               <Clock color={colors.textSecondary} size={14} />
@@ -40,7 +41,7 @@ export const TestCard = memo(function TestCard({ test, inCart, onOpen, onAdd }) 
         ) : null}
         {test.sampleType ? (
           <AppText variant="small" color="textMuted" numberOfLines={1}>
-            {t('tests.specimen')} <AppText variant="small" color="textStrong">{test.sampleType}</AppText>
+            {t('tests.specimen')} <AppText variant="small" color="textStrong">{specimenText(test)}</AppText>
           </AppText>
         ) : null}
         {test.preparationInstructions ? (
